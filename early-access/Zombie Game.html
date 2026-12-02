@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft Farm Candy Defense - Ultimate Sandbox</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            background-color: #070b12;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #ffffff;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.9);
+            pointer-events: none;
+        }
+        h1 { margin: 0 0 5px 0; font-size: 24px; text-transform: uppercase; color: #ff4757; letter-spacing: 1px; }
+        p { margin: 3px 0; font-size: 13px; opacity: 0.9; }
+        #stats {
+            margin-top: 10px;
+            font-size: 15px;
+            font-weight: bold;
+            background: rgba(0,0,0,0.5);
+            padding: 8px 12px;
+            border-radius: 6px;
+            display: inline-block;
+        }
+        #wave-notification {
+            position: absolute;
+            top: 15%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffda79;
+            font-size: 36px;
+            font-weight: bold;
+            text-shadow: 0 0 12px rgba(255, 218, 121, 0.8), 2px 2px 4px rgba(0,0,0,0.9);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+            text-align: center;
+        }
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            text-align: center;
+            background: rgba(15, 23, 42, 0.95);
+            padding: 30px 45px;
+            border-radius: 12px;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 71, 87, 0.4);
+            cursor: pointer;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.8);
+        }
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 8px;
+            height: 8px;
+            background: #ff4757;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+        #hud-tool {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #2ed573;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 16px;
+            border: 1px solid rgba(46, 213, 115, 0.4);
+            pointer-events: none;
+            text-shadow: 1px 1px 2px #000;
+        }
+        #hotbar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            pointer-events: none;
+        }
+        .slot {
+            width: 44px;
+            height: 44px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .slot.active {
+            border-color: #2ed573;
+            background: rgba(46, 213, 115, 0.25);
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="crosshair"></div>
+    
+    <div id="ui">
+        <h1>Farm Candy Defense: Ultimate</h1>
+        <p><b>WASD</b> Move | <b>Mouse</b> Look | <b>Space</b> Jump</p>
+        <p><b>Keys 1-7:</b> Select Tool / Weapon / Build</p>
+        <p><b>Left Click:</b> Shoot / Build | <b>Right Click:</b> Physics Gun Move / Repair Tool</p>
+        <div id="stats">
+            <span style="color: #ff6b81;">Wave: <span id="wave-num">1</span></span> | 
+            <span style="color: #ffa502;">Remaining: <span id="zombie-count">0</span></span> | 
+            <span style="color: #2ed573;">Total Kills: <span id="kills">0</span></span>
+        </div>
+    </div>
+
+    <div id="hotbar">
+        <div class="slot active" id="slot-1">1</div>
+        <div class="slot" id="slot-2">2</div>
+        <div class="slot" id="slot-3">3</div>
+        <div class="slot" id="slot-4">4</div>
+        <div class="slot" id="slot-5">5</div>
+        <div class="slot" id="slot-6">6</div>
+        <div class="slot" id="slot-7">7</div>
+    </div>
+
+    <div id="wave-notification">WAVE 1</div>
+    <div id="hud-tool">Equipped: Laser Rifle</div>
+
+    <div id="instructions">
+        <h2 style="margin-top:0; color:#ff4757;">Ultimate Farm Stash Defense</h2>
+        <p><b>New Upgrades Loaded:</b></p>
+        <p>• 4 Weapons: Laser Rifle, Plasma Cannon, Rocket Launcher, Repair Ray</p>
+        <p>• Auto-Turrets & Explosive Barrel Props</p>
+        <p>• Fast & Giant Boss Minecraft Zombie Variants</p>
+        <p>• Full Physics Object Motion & Repair Mechanics</p>
+        <p style="margin-top:15px; color:#ffda79;"><b>Click to Play</b></p>
+    </div>
+
+    <script>
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a1128);
+        scene.fog = new THREE.FogExp2(0x0a1128, 0.008);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 2, 14);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        container.appendChild(renderer.domElement);
+
+        // Advanced Lighting setup
+        const ambientLight = new THREE.AmbientLight(0xffedd5, 0.4);
+        scene.add(ambientLight);
+
+        const moonLight = new THREE.DirectionalLight(0x70a1ff, 1.3);
+        moonLight.position.set(40, 60, -20);
+        moonLight.castShadow = true;
+        moonLight.shadow.mapSize.width = 2048;
+        moonLight.shadow.mapSize.height = 2048;
+        moonLight.shadow.camera.near = 0.5;
+        moonLight.shadow.camera.far = 150;
+        const shadowDim = 60;
+        moonLight.shadow.camera.left = -shadowDim;
+        moonLight.shadow.camera.right = shadowDim;
+        moonLight.shadow.camera.top = shadowDim;
+        moonLight.shadow.camera.bottom = -shadowDim;
+        scene.add(moonLight);
+
+        // Ground Terrain
+        const groundGeo = new THREE.PlaneGeometry(300, 300);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x274e13, roughness: 0.9 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Farm Dirt Path
+        const pathGeo = new THREE.PlaneGeometry(12, 300);
+        const pathMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.95 });
+        const path = new THREE.Mesh(pathGeo, pathMat);
+        path.rotation.x = -Math.PI / 2;
+        path.position.y = 0.01;
+        path.receiveShadow = true;
+        scene.add(path);
+
+        // Decorative Farm Props (Barn, Silo, Windmill)
+        const barnMat = new THREE.MeshStandardMaterial({ color: 0x8b0000, roughness: 0.6 });
+        const barnRoofMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.5 });
+        const barn = new THREE.Mesh(new THREE.BoxGeometry(16, 10, 22), barnMat);
+        barn.position.set(-28, 5, -20);
+        barn.castShadow = true;
+        scene.add(barn);
+
+        const barnRoof = new THREE.Mesh(new THREE.ConeGeometry(14, 6, 4), barnRoofMat);
+        barnRoof.position.set(-28, 13, -20);
+        barnRoof.rotation.y = Math.PI / 4;
+        barnRoof.castShadow = true;
+        scene.add(barnRoof);
+
+        // Silo
+        const siloMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.3, roughness: 0.4 });
+        const silo = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 18, 16), siloMat);
+        silo.position.set(-15, 9, -26);
+        silo.castShadow = true;
+        scene.add(silo);
+
+        const siloDome = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2), barnRoofMat);
+        siloDome.position.set(-15, 18, -26);
+        scene.add(siloDome);
+
+        // Health Bar Generator Helper
+        function createHealthBarTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 16;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, 128, 16);
+            ctx.fillStyle = '#2ed573';
+            ctx.fillRect(2, 2, 124, 12);
+            const texture = new THREE.CanvasTexture(canvas);
+            return { texture, canvas, ctx };
+        }
+
+        function updateHealthBar(hbObj, currentHp, maxHp, colorStr) {
+            const ctx = hbObj.ctx;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            ctx.fillRect(0, 0, 128, 16);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+            ctx.fillRect(2, 2, 124, 12);
+            
+            const pct = Math.max(0, currentHp / maxHp);
+            ctx.fillStyle = colorStr || '#2ed573';
+            ctx.fillRect(2, 2, Math.floor(124 * pct), 12);
+            hbObj.texture.needsUpdate = true;
+        }
+
+        // Candy Chest Objective
+        const candyBoxGeo = new THREE.BoxGeometry(2.4, 1.8, 2.4);
+        const candyBoxMat = new THREE.MeshStandardMaterial({ color: 0xff4757, roughness: 0.2, metalness: 0.2 });
+        const candyBox = new THREE.Mesh(candyBoxGeo, candyBoxMat);
+        candyBox.position.set(0, 0.9, 0);
+        candyBox.castShadow = true;
+        scene.add(candyBox);
+
+        const candyLight = new THREE.PointLight(0xff4757, 4, 15);
+        candyLight.position.set(0, 3, 0);
+        scene.add(candyLight);
+
+        const candyHbData = createHealthBarTexture();
+        const candyHbSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: candyHbData.texture }));
+        candyHbSprite.position.set(0, 3.2, 0);
+        candyHbSprite.scale.set(3.2, 0.45, 1);
+        scene.add(candyHbSprite);
+
+        // Game State Variables
+        let candyHp = 150;
+        const maxCandyHp = 150;
+        let killCount = 0;
+        
+        let currentWave = 1;
+        let zombiesToSpawnInWave = 20;
+        let zombiesRemainingInWave = 20;
+        let isWaveActive = false;
+        let spawnInterval = null;
+
+        const enemies = [];
+        const bullets = [];
+        const props = [];
+        const turrets = [];
+        const particleEffects = [];
+
+        let activeTool = 1;
+
+        const toolNames = {
+            1: "Weapon: Laser Rifle",
+            2: "Weapon: Plasma Cannon",
+            3: "Weapon: Rocket Launcher",
+            4: "Tool: Repair Ray / Physics Gun",
+            5: "Build: Heavy Wood Wall",
+            6: "Build: Explosive Barrel",
+            7: "Build: Auto-Turret"
+        };
+
+        const raycaster = new THREE.Raycaster();
+        let grabbedObject = null;
+        let grabDistance = 6;
+
+        // Player Controls state
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        let playerVelocity = new THREE.Vector3();
+        let isGrounded = true;
+        let yaw = 0, pitch = 0;
+
+        const instructions = document.getElementById('instructions');
+        const hudTool = document.getElementById('hud-tool');
+        const waveEl = document.getElementById('wave-num');
+        const zombieCountEl = document.getElementById('zombie-count');
+        const killsEl = document.getElementById('kills');
+        const waveNotif = document.getElementById('wave-notification');
+        
+        instructions.addEventListener('click', () => { document.body.requestPointerLock(); });
+        document.addEventListener('pointerlockchange', () => {
+            const locked = document.pointerLockElement === document.body;
+            instructions.style.display = locked ? 'none' : 'block';
+            if (locked && !isWaveActive && candyHp > 0) {
+                startWave(currentWave);
+            }
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (document.pointerLockElement === document.body) {
+                yaw -= e.movementX * 0.002;
+                pitch -= e.movementY * 0.002;
+                pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch));
+            }
+        });
+
+        // Mouse Button Controls
+        document.addEventListener('mousedown', (e) => {
+            if (document.pointerLockElement !== document.body || candyHp <= 0) return;
+
+            if (e.button === 0) {
+                if (activeTool === 1) fireLaser();
+                else if (activeTool === 2) firePlasma();
+                else if (activeTool === 3) fireRocket();
+                else if (activeTool === 4) useRepairRay();
+                else if (activeTool === 5) buildStructure(3.5, 3, 0.6, 0x8b5a2b, 80, 'wall'); // Wooden Wall
+                else if (activeTool === 6) buildExplosiveBarrel();
+                else if (activeTool === 7) buildTurret();
+            } else if (e.button === 2 && activeTool === 4) {
+                if (grabbedObject) {
+                    grabbedObject = null;
+                } else {
+                    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+                    const intersects = raycaster.intersectObjects(props);
+                    if (intersects.length > 0 && intersects[0].distance < 15) {
+                        grabbedObject = intersects[0].object;
+                        grabDistance = intersects[0].distance;
+                    }
+                }
+            }
+        });
+
+        // Hotbar selection
+        function selectSlot(slotNum) {
+            activeTool = slotNum;
+            hudTool.innerText = toolNames[activeTool];
+            for(let i=1; i<=7; i++) {
+                document.getElementById(`slot-${i}`).classList.toggle('active', i === slotNum);
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].includes(e.code)) {
+                selectSlot(parseInt(e.code.replace('Digit', '')));
+            }
+            switch (e.code) {
+                case 'KeyW': moveForward = true; break;
+                case 'KeyS': moveBackward = true; break;
+                case 'KeyA': moveLeft = true; break;
+                case 'KeyD': moveRight = true; break;
+                case 'Space': if (isGrounded) { playerVelocity.y = 8.5; isGrounded = false; } break;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            switch (e.code) {
+                case 'KeyW': moveForward = false; break;
+                case 'KeyS': moveBackward = false; break;
+                case 'KeyA': moveLeft = false; break;
+                case 'KeyD': moveRight = false; break;
+            }
+        });
+        document.addEventListener('contextmenu', e => e.preventDefault());
+
+        // --- Weapon Systems ---
+        function fireLaser() {
+            const dir = new THREE.Vector3();
+            camera.getWorldDirection(dir);
+
+            const geo = new THREE.SphereGeometry(0.12, 8, 8);
+            const mat = new THREE.MeshBasicMaterial({ color: 0x2ed573 });
+            const bullet = new THREE.Mesh(geo, mat);
+            bullet.position.copy(camera.position);
+            bullet.userData = { velocity: dir.multiplyScalar(60), life: 2, damage: 1.5, type: 'laser' };
+            
+            scene.add(bullet);
+            bullets.push(bullet);
+        }
+
+        function firePlasma() {
+            const dir = new THREE.Vector3();
+            camera.getWorldDirection(dir);
+
+            const geo = new THREE.SphereGeometry(0.35, 16, 16);
+            const mat = new THREE.MeshBasicMaterial({ color: 0xffa502 });
+            const bullet = new THREE.Mesh(geo, mat);
+            bullet.position.copy(camera.position);
+            bullet.userData = { velocity: dir.multiplyScalar(30), life: 3, damage: 4, type: 'plasma' };
+            
+            scene.add(bullet);
+            bullets.push(bullet);
+        }
+
+        function fireRocket() {
+            const dir = new THREE.Vector3();
+            camera.getWorldDirection(dir);
+
+            const geo = new THREE.CylinderGeometry(0.15, 0.15, 0.8, 8);
+            const mat = new THREE.MeshStandardMaterial({ color: 0xff4757, metalness: 0.5 });
+            const rocket = new THREE.Mesh(geo, mat);
+            rocket.position.copy(camera.position);
+            rocket.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+            rocket.userData = { velocity: dir.multiplyScalar(35), life: 4, damage: 10, radius: 6, type: 'rocket' };
+
+            scene.add(rocket);
+            bullets.push(rocket);
+        }
+
+        function useRepairRay() {
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const intersects = raycaster.intersectObjects([...props, candyBox]);
+            if (intersects.length > 0 && intersects[0].distance < 10) {
+                const target = intersects[0].object;
+                if (target === candyBox) {
+                    candyHp = Math.min(maxCandyHp, candyHp + 15);
+                    updateHealthBar(candyHbData, candyHp, maxCandyHp, '#ff4757');
+                } else if (target.userData.hp) {
+                    target.userData.hp = Math.min(target.userData.maxHp, target.userData.hp + 20);
+                    updateHealthBar(target.userData.hbData, target.userData.hp, target.userData.maxHp, '#70a1ff');
+                }
+                createExplosionEffect(intersects[0].point, 0x2ed573, 0.3, 10);
+            }
+        }
+
+        // --- Building Placement Mechanics ---
+        function buildStructure(w, h, d, colorHex, maxHp, type) {
+            const dir = new THREE.Vector3();
+            camera.getWorldDirection(dir);
+            
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7 });
+            const wall = new THREE.Mesh(geo, mat);
+            
+            const spawnPos = camera.position.clone().add(dir.multiplyScalar(4.5));
+            wall.position.set(spawnPos.x, h / 2, spawnPos.z);
+            wall.rotation.y = yaw;
+            wall.castShadow = true;
+            wall.receiveShadow = true;
+
+            const hbData = createHealthBarTexture();
+            const hbSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hbData.texture }));
+            hbSprite.position.set(0, h / 2 + 0.6, 0);
+            hbSprite.scale.set(w * 0.8, 0.3, 1);
+            wall.add(hbSprite);
+
+            wall.userData = {
+                halfWidth: w / 2,
+                halfHeight: h / 2,
+                halfDepth: d / 2,
+                hp: maxHp,
+                maxHp: maxHp,
+                hbData: hbData,
+                type: type
+            };
+
+            updateHealthBar(hbData, maxHp, maxHp, '#70a1ff');
+
+            scene.add(wall);
+            props.push(wall);
+        }
+
+        function buildExplosiveBarrel() {
+            const dir = new THREE.Vector3();
+            camera.getWorldDirection(dir);
+
+            const geo = new THREE.CylinderGeometry(0.8, 0.8, 1.8, 16);
+            const mat = new THREE.MeshStandardMaterial({ color: 0xff3838, roughness: 0.4 });
+            const barrel = new THREE.Mesh(geo, mat);
+
+            const spawnPos = camera.position.clone().add(dir.multiplyScalar(4.5));
+            barrel.position.set(spawnPos.x, 0.9, spawnPos.z);
+            barrel.castShadow = true;
+
+            const hbData = createHealthBarTexture();
+            const hbSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hbData.texture }));
+            hbSprite.position.set(0, 1.3, 0);
+            hbSprite.scale.set(1.2, 0.25, 1);
+            barrel.add(hbSprite);
+
+            barrel.userData = {
+                halfWidth: 0.8,
+                halfHeight: 0.9,
+                halfDepth: 0.8,
+                hp: 10,
+                maxHp: 10,
+                hbData: hbData,
+                type: 'barrel'
+            };
+
+            updateHealthBar(hbData, 10, 10, '#fffa65');
+            scene.add(barrel);
+            props.push(barrel);
+        }
+
+        function buildTurret() {
+            const dir = new THREE.Vector3();
+            camera.getWorldDirection(dir);
+
+            const baseGeo = new THREE.CylinderGeometry(1, 1.2, 1, 12);
+            const mat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7 });
+            const turret = new THREE.Mesh(baseGeo, mat);
+
+            const headGeo = new THREE.BoxGeometry(0.8, 0.8, 1.4);
+            const headMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.8 });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.position.y = 0.9;
+            turret.add(head);
+
+            const spawnPos = camera.position.clone().add(dir.multiplyScalar(4.5));
+            turret.position.set(spawnPos.x, 0.5, spawnPos.z);
+            turret.castShadow = true;
+
+            const hbData = createHealthBarTexture();
+            const hbSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hbData.texture }));
+            hbSprite.position.set(0, 1.8, 0);
+            hbSprite.scale.set(1.4, 0.3, 1);
+            turret.add(hbSprite);
+
+            turret.userData = {
+                halfWidth: 0.8,
+                halfHeight: 0.9,
+                halfDepth: 0.8,
+                hp: 40,
+                maxHp: 40,
+                hbData: hbData,
+                head: head,
+                lastShot: 0,
+                type: 'turret'
+            };
+
+            updateHealthBar(hbData, 40, 40, '#38bdf8');
+            scene.add(turret);
+            props.push(turret);
+            turrets.push(turret);
+        }
+
+        // --- Particle & Explosion FX ---
+        function createExplosionEffect(pos, colorHex = 0xffa502, scale = 1, count = 20) {
+            for (let i = 0; i < count; i++) {
+                const pGeo = new THREE.SphereGeometry(0.15 * scale, 6, 6);
+                const pMat = new THREE.MeshBasicMaterial({ color: colorHex });
+                const particle = new THREE.Mesh(pGeo, pMat);
+                particle.position.copy(pos);
+
+                const dir = new THREE.Vector3(
+                    (Math.random() - 0.5) * 12 * scale,
+                    Math.random() * 10 * scale,
+                    (Math.random() - 0.5) * 12 * scale
+                );
+
+                particle.userData = { velocity: dir, life: 0.6 };
+                scene.add(particle);
+                particleEffects.push(particle);
+            }
+        }
+
+        function triggerBarrelExplosion(barrelIndex) {
+            const b = props[barrelIndex];
+            createExplosionEffect(b.position, 0xff3838, 2.5, 35);
+
+            // AoE Damage
+            enemies.forEach(zombie => {
+                if (zombie.position.distanceTo(b.position) < 7) {
+                    zombie.userData.hp -= 20;
+                    updateHealthBar(zombie.userData.hbData, zombie.userData.hp, zombie.userData.maxHp, '#26de81');
+                }
+            });
+
+            scene.remove(b);
+            props.splice(barrelIndex, 1);
+        }
+
+        // --- Advanced Minecraft Zombie Models ---
+        function createMinecraftZombieMesh(type = 'normal') {
+            const zombieGroup = new THREE.Group();
+            let scaleFactor = type === 'giant' ? 2.2 : (type === 'fast' ? 0.85 : 1.0);
+
+            const skinColor = type === 'giant' ? 0x2d6a4f : (type === 'fast' ? 0x74c69d : 0x55aa55);
+            const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.8 });
+            const shirtMat = new THREE.MeshStandardMaterial({ color: 0x00aaaa, roughness: 0.8 });
+            const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0000aa, roughness: 0.8 });
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), skinMat);
+            head.position.y = 2.2;
+            head.castShadow = true;
+            zombieGroup.add(head);
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 0.4), shirtMat);
+            torso.position.y = 1.2;
+            torso.castShadow = true;
+            zombieGroup.add(torso);
+
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), shirtMat);
+            leftArm.position.set(-0.6, 1.2, -0.4);
+            leftArm.rotation.x = -Math.PI / 2;
+            leftArm.castShadow = true;
+            zombieGroup.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), shirtMat);
+            rightArm.position.set(0.6, 1.2, -0.4);
+            rightArm.rotation.x = -Math.PI / 2;
+            rightArm.castShadow = true;
+            zombieGroup.add(rightArm);
+
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), pantsMat);
+            leftLeg.position.set(-0.2, 0.3, 0);
+            leftLeg.castShadow = true;
+            zombieGroup.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), pantsMat);
+            rightLeg.position.set(0.2, 0.3, 0);
+            rightLeg.castShadow = true;
+            zombieGroup.add(rightLeg);
+
+            zombieGroup.scale.set(scaleFactor, scaleFactor, scaleFactor);
+            return zombieGroup;
+        }
+
+        function spawnZombie(waveNum) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 45 + Math.random() * 10;
+
+            let type = 'normal';
+            const rand = Math.random();
+            if (waveNum >= 2 && rand < 0.3) type = 'fast';
+            if (waveNum >= 3 && rand > 0.75) type = 'giant';
+
+            const zombie = createMinecraftZombieMesh(type);
+            zombie.position.set(Math.cos(angle) * dist, 0.3, Math.sin(angle) * dist);
+
+            let hp = 3 + waveNum * 1.5;
+            let speed = 2.4 + Math.random() * 0.6;
+
+            if (type === 'fast') { hp *= 0.7; speed *= 1.75; }
+            if (type === 'giant') { hp *= 3.5; speed *= 0.6; }
+
+            const hbData = createHealthBarTexture();
+            const hbSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hbData.texture }));
+            hbSprite.position.set(0, type === 'giant' ? 3.5 : 2.8, 0);
+            hbSprite.scale.set(type === 'giant' ? 2.5 : 1.5, 0.25, 1);
+            zombie.add(hbSprite);
+
+            zombie.userData = {
+                hp: hp,
+                maxHp: hp,
+                speed: speed,
+                hbData: hbData,
+                radius: type === 'giant' ? 1.4 : 0.75,
+                type: type
+            };
+
+            updateHealthBar(hbData, hp, hp, '#26de81');
+            scene.add(zombie);
+            enemies.push(zombie);
+        }
+
+        // --- Wave Systems ---
+        function triggerWaveBanner(text) {
+            waveNotif.innerText = text;
+            waveNotif.style.opacity = '1';
+            setTimeout(() => { waveNotif.style.opacity = '0'; }, 2500);
+        }
+
+        function startWave(waveNum) {
+            isWaveActive = true;
+            zombiesToSpawnInWave = 15 + waveNum * 5;
+            zombiesRemainingInWave = zombiesToSpawnInWave;
+
+            waveEl.innerText = waveNum;
+            zombieCountEl.innerText = zombiesRemainingInWave;
+
+            triggerWaveBanner("WAVE " + waveNum);
+
+            let spawned = 0;
+            if (spawnInterval) clearInterval(spawnInterval);
+
+            spawnInterval = setInterval(() => {
+                if (document.pointerLockElement === document.body && spawned < zombiesToSpawnInWave && candyHp > 0) {
+                    spawnZombie(waveNum);
+                    spawned++;
+                }
+                if (spawned >= zombiesToSpawnInWave) {
+                    clearInterval(spawnInterval);
+                }
+            }, 1000);
+        }
+
+        // --- Collisions & Structure Damage ---
+        function resolveWallCollisions(zombie, delta) {
+            for (let i = props.length - 1; i >= 0; i--) {
+                const wall = props[i];
+                const boxMinX = wall.position.x - wall.userData.halfWidth;
+                const boxMaxX = wall.position.x + wall.userData.halfWidth;
+                const boxMinZ = wall.position.z - wall.userData.halfDepth;
+                const boxMaxZ = wall.position.z + wall.userData.halfDepth;
+
+                const closestX = Math.max(boxMinX, Math.min(zombie.position.x, boxMaxX));
+                const closestZ = Math.max(boxMinZ, Math.min(zombie.position.z, boxMaxZ));
+
+                const distX = zombie.position.x - closestX;
+                const distZ = zombie.position.z - closestZ;
+                const distanceSq = (distX * distX) + (distZ * distZ);
+
+                if (distanceSq < (zombie.userData.radius * zombie.userData.radius)) {
+                    const distance = Math.sqrt(distanceSq);
+                    if (distance > 0) {
+                        const overlap = zombie.userData.radius - distance;
+                        zombie.position.x += (distX / distance) * overlap;
+                        zombie.position.z += (distZ / distance) * overlap;
+                    }
+
+                    // Damage structure
+                    wall.userData.hp -= (zombie.userData.type === 'giant' ? 25 : 12) * delta;
+
+                    if (wall.userData.type === 'barrel' && wall.userData.hp <= 0) {
+                        triggerBarrelExplosion(i);
+                        continue;
+                    }
+
+                    updateHealthBar(wall.userData.hbData, wall.userData.hp, wall.userData.maxHp, '#70a1ff');
+
+                    if (wall.userData.hp <= 0) {
+                        scene.remove(wall);
+                        props.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        // --- Main Game Loop ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = Math.min(clock.getDelta(), 0.1);
+            const now = clock.getElapsedTime();
+
+            if (document.pointerLockElement === document.body && candyHp > 0) {
+                // Camera Rotations
+                camera.rotation.set(0, 0, 0);
+                camera.rotation.y = yaw;
+                camera.rotation.x = pitch;
+                camera.rotation.order = "YXZ";
+
+                // Movement & Kinematics
+                playerVelocity.x -= playerVelocity.x * 10.0 * delta;
+                playerVelocity.z -= playerVelocity.z * 10.0 * delta;
+                playerVelocity.y -= 9.8 * 2.5 * delta;
+
+                const moveDir = new THREE.Vector3(
+                    Number(moveRight) - Number(moveLeft),
+                    0,
+                    Number(moveForward) - Number(moveBackward)
+                ).normalize();
+
+                const speed = 42.0;
+                if (moveForward || moveBackward) playerVelocity.z -= moveDir.z * speed * delta;
+                if (moveLeft || moveRight) playerVelocity.x -= moveDir.x * speed * delta;
+
+                const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+                const side = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+
+                camera.position.addScaledVector(forward, -playerVelocity.z * delta);
+                camera.position.addScaledVector(side, -playerVelocity.x * delta);
+                camera.position.y += playerVelocity.y * delta;
+
+                if (camera.position.y < 1.8) {
+                    playerVelocity.y = 0;
+                    camera.position.y = 1.8;
+                    isGrounded = true;
+                }
+
+                // Physics Gun Mechanics
+                if (grabbedObject && activeTool === 4) {
+                    const targetDir = new THREE.Vector3();
+                    camera.getWorldDirection(targetDir);
+                    const holdPos = camera.position.clone().add(targetDir.multiplyScalar(grabDistance));
+                    grabbedObject.position.lerp(holdPos, delta * 12);
+                }
+            }
+
+            // Auto-Turrets Loop
+            turrets.forEach(turret => {
+                if (now - turret.userData.lastShot > 0.5) {
+                    let nearestEnemy = null;
+                    let minDist = 18;
+
+                    enemies.forEach(z => {
+                        const d = turret.position.distanceTo(z.position);
+                        if (d < minDist) { minDist = d; nearestEnemy = z; }
+                    });
+
+                    if (nearestEnemy) {
+                        turret.userData.head.lookAt(nearestEnemy.position.x, turret.position.y + 0.9, nearestEnemy.position.z);
+                        
+                        const dir = nearestEnemy.position.clone().sub(turret.position).normalize();
+                        const geo = new THREE.SphereGeometry(0.1, 6, 6);
+                        const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+                        const bullet = new THREE.Mesh(geo, mat);
+                        bullet.position.copy(turret.position).add(new THREE.Vector3(0, 0.9, 0));
+                        bullet.userData = { velocity: dir.multiplyScalar(40), life: 1.5, damage: 1.5, type: 'turret' };
+
+                        scene.add(bullet);
+                        bullets.push(bullet);
+                        turret.userData.lastShot = now;
+                    }
+                }
+            });
+
+            // Projectiles Update
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.position.addScaledVector(b.userData.velocity, delta);
+                b.userData.life -= delta;
+
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const z = enemies[j];
+                    if (b.position.distanceTo(z.position) < (z.userData.radius + 0.4)) {
+                        z.userData.hp -= b.userData.damage;
+                        updateHealthBar(z.userData.hbData, z.userData.hp, z.userData.maxHp, '#26de81');
+                        
+                        // Explosive Rocket Area Impact
+                        if (b.userData.type === 'rocket') {
+                            createExplosionEffect(b.position, 0xffa502, 2.0, 30);
+                            enemies.forEach(ez => {
+                                if (ez.position.distanceTo(b.position) < b.userData.radius) {
+                                    ez.userData.hp -= 8;
+                                    updateHealthBar(ez.userData.hbData, ez.userData.hp, ez.userData.maxHp, '#26de81');
+                                }
+                            });
+                        } else {
+                            createExplosionEffect(b.position, 0x2ed573, 0.4, 6);
+                        }
+
+                        b.userData.life = 0;
+
+                        if (z.userData.hp <= 0) {
+                            createExplosionEffect(z.position, 0x55aa55, 1.2, 15);
+                            scene.remove(z);
+                            enemies.splice(j, 1);
+                            killCount++;
+                            zombiesRemainingInWave--;
+                            
+                            killsEl.innerText = killCount;
+                            zombieCountEl.innerText = zombiesRemainingInWave;
+
+                            if (zombiesRemainingInWave <= 0 && enemies.length === 0) {
+                                currentWave++;
+                                startWave(currentWave);
+                            }
+                        }
+                        break;
+                    }
+                }
+
+                if (b.userData.life <= 0) {
+                    scene.remove(b);
+                    bullets.splice(i, 1);
+                }
+            }
+
+            // Particles Update Loop
+            for (let i = particleEffects.length - 1; i >= 0; i--) {
+                const p = particleEffects[i];
+                p.position.addScaledVector(p.userData.velocity, delta);
+                p.userData.life -= delta;
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    particleEffects.splice(i, 1);
+                }
+            }
+
+            // Minecraft Zombies AI Loop
+            enemies.forEach(zombie => {
+                const target = candyBox.position.clone();
+                const dir = target.sub(zombie.position);
+                dir.y = 0;
+                dir.normalize();
+
+                zombie.position.addScaledVector(dir, zombie.userData.speed * delta);
+                zombie.lookAt(candyBox.position.x, zombie.position.y, candyBox.position.z);
+
+                // Structure Collisions
+                resolveWallCollisions(zombie, delta);
+
+                // Attack Candy Stash Box Objective
+                if (zombie.position.distanceTo(candyBox.position) < 2.2 && candyHp > 0) {
+                    const dmg = zombie.userData.type === 'giant' ? 15 : 6;
+                    candyHp = Math.max(0, candyHp - dmg * delta);
+                    updateHealthBar(candyHbData, candyHp, maxCandyHp, '#ff4757');
+
+                    if (candyHp <= 0) {
+                        triggerWaveBanner("GAME OVER - STASH DESTROYED");
+                        document.exitPointerLock();
+                    }
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
+
+
