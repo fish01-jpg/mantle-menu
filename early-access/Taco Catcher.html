@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Super Taco Catcher: Deluxe Edition</title>
+<style>
+:root{--bg-color:#1a1a2e;--panel-color:#16213e;--accent-color:#e94560;--text-color:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg-color);color:var(--text-color);font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:auto;user-select:none}
+#gameContainer{position:relative;background:var(--panel-color);padding:20px;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.5);display:grid;grid-template-columns:minmax(0,500px) 260px;gap:20px;border:2px solid rgba(255,255,255,.1)}
+.canvas-area{position:relative;width:500px;height:600px}
+canvas{background:linear-gradient(to bottom,#87CEEB,#E0F6FF);display:block;width:500px;height:600px;border-radius:8px;box-shadow:inset 0 0 20px rgba(0,0,0,.2);cursor:none;touch-action:none}
+.sidebar{display:flex;flex-direction:column;gap:15px}
+.panel{background:rgba(0,0,0,.2);padding:15px;border-radius:8px;border:1px solid rgba(255,255,255,.05)}
+h3{margin:0 0 10px;font-size:1.1rem;text-transform:uppercase;letter-spacing:1px;color:#ffbe0b;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:5px}
+.stat-line{display:flex;justify-content:space-between;margin:5px 0;font-size:.95rem}
+.stat-val{font-weight:bold;color:#00f5d4}
+.shop-item{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.05);padding:8px;margin:6px 0;border-radius:6px;font-size:.85rem;border:1px solid transparent;transition:all .2s}
+.shop-item:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2)}
+button{background:var(--accent-color);border:none;color:#fff;padding:6px 12px;border-radius:4px;font-weight:bold;cursor:pointer;transition:background .2s,transform .1s}
+button:hover{filter:brightness(1.2)}
+button:active{transform:scale(.96)}
+button:disabled{background:#555;cursor:not-allowed;filter:none}
+.theme-select{width:100%;padding:8px;background:#111;color:#fff;border:1px solid #444;border-radius:4px;margin-top:5px;cursor:pointer}
+#menuOverlay{position:absolute;top:0;left:0;width:500px;height:600px;background:rgba(10,10,25,.93);border-radius:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;z-index:10}
+.menu-title{font-size:2.5rem;font-weight:900;text-align:center;color:#ff007f;text-shadow:0 0 10px rgba(255,0,127,.5);margin:0}
+.controls-hint{font-size:.9rem;color:#aaa;text-align:center;max-width:80%;line-height:1.5}
+.leaderboard-list{width:80%;padding:0;margin:10px 0;list-style:none}
+.leaderboard-list li{display:flex;justify-content:space-between;padding:6px 10px;background:rgba(255,255,255,.05);margin:4px 0;border-radius:4px;font-family:monospace}
+#startBtn{font-size:1.3rem;padding:12px 30px;border-radius:8px}
+@media(max-width:850px){
+body{align-items:flex-start;padding:10px}
+#gameContainer{grid-template-columns:1fr;width:min(100%,540px);padding:10px}
+.canvas-area,canvas,#menuOverlay{width:100%;height:auto;aspect-ratio:5/6}
+canvas{width:100%;height:auto}
+#menuOverlay{position:absolute;inset:0}
+.sidebar{width:100%}
+}
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+<div class="canvas-area">
+<canvas id="gameCanvas" width="500" height="600"></canvas>
+
+<div id="menuOverlay">
+<h1 class="menu-title" id="menuTitle">
+SUPER TACO CATCHER<br>
+<span style="font-size:1.2rem;color:#00f5d4">DELUXE EDITION</span>
+</h1>
+
+<div class="controls-hint">
+Move your mouse, trackpad, or finger left and right.<br>
+Catch food and coins. Avoid spicy hazards!<br>
+Build combos and spend your gold on upgrades.
+</div>
+
+<button id="startBtn">START GAME</button>
+
+<div style="width:80%">
+<h4 style="margin:5px 0;text-align:center;color:#ffbe0b">LOCAL TOP SCORES</h4>
+<ul id="leaderboard" class="leaderboard-list"></ul>
+</div>
+</div>
+</div>
+
+<div class="sidebar">
+
+<div class="panel">
+<h3>Stats</h3>
+<div class="stat-line">Multiplier:<span id="uiMultiplier" class="stat-val">1.0x</span></div>
+<div class="stat-line">Total Gold:<span id="uiGold" class="stat-val">$0</span></div>
+<div class="stat-line">Active Shield:<span id="uiShield" class="stat-val">OFF</span></div>
+</div>
+
+<div class="panel">
+<h3>Upgrade Shop</h3>
+
+<div class="shop-item">
+<div><strong>Basket Size</strong><br><span id="costBasket" style="color:#ffbe0b">$15</span></div>
+<button id="buyBasket">Buy</button>
+</div>
+
+<div class="shop-item">
+<div><strong>Gold Magnet</strong><br><span id="costMagnet" style="color:#ffbe0b">$25</span></div>
+<button id="buyMagnet">Buy</button>
+</div>
+
+<div class="shop-item">
+<div><strong>Emergency Shield</strong><br><span id="costShield" style="color:#ffbe0b">$40</span></div>
+<button id="buyShield">Buy</button>
+</div>
+</div>
+
+<div class="panel">
+<h3>Environment</h3>
+<label for="themeDropdown" style="font-size:.8rem;color:#aaa">Select Theme:</label>
+<select id="themeDropdown" class="theme-select">
+<option value="sunny">Sunny Skies</option>
+<option value="cyber">Cyberpunk Neon</option>
+<option value="space">Deep Space Cosmic</option>
+<option value="lava">Volcanic Inferno</option>
+</select>
+</div>
+
+</div>
+</div>
+
+<script>
+"use strict";
+
+let audioCtx=null;
+
+function initAudio(){
+if(!audioCtx){
+const AudioContext=window.AudioContext||window.webkitAudioContext;
+if(AudioContext)audioCtx=new AudioContext();
+}
+if(audioCtx&&audioCtx.state==="suspended")audioCtx.resume();
+}
+
+function playSound(type){
+if(!audioCtx)return;
+
+const osc=audioCtx.createOscillator();
+const gain=audioCtx.createGain();
+
+osc.connect(gain);
+gain.connect(audioCtx.destination);
+
+const now=audioCtx.currentTime;
+
+if(type==="catch"){
+osc.type="sine";
+osc.frequency.setValueAtTime(400,now);
+osc.frequency.exponentialRampToValueAtTime(800,now+.1);
+gain.gain.setValueAtTime(.1,now);
+gain.gain.linearRampToValueAtTime(0,now+.1);
+osc.start(now);
+osc.stop(now+.1);
+}
+else if(type==="coin"){
+osc.type="square";
+osc.frequency.setValueAtTime(987.77,now);
+osc.frequency.setValueAtTime(1318.51,now+.08);
+gain.gain.setValueAtTime(.08,now);
+gain.gain.linearRampToValueAtTime(0,now+.25);
+osc.start(now);
+osc.stop(now+.25);
+}
+else if(type==="hurt"){
+osc.type="sawtooth";
+osc.frequency.setValueAtTime(150,now);
+osc.frequency.linearRampToValueAtTime(40,now+.2);
+gain.gain.setValueAtTime(.2,now);
+gain.gain.linearRampToValueAtTime(0,now+.2);
+osc.start(now);
+osc.stop(now+.2);
+}
+else if(type==="shield"){
+osc.type="triangle";
+osc.frequency.setValueAtTime(600,now);
+osc.frequency.exponentialRampToValueAtTime(200,now+.3);
+gain.gain.setValueAtTime(.15,now);
+gain.gain.linearRampToValueAtTime(0,now+.3);
+osc.start(now);
+osc.stop(now+.3);
+}
+else if(type==="upgrade"){
+osc.type="sine";
+osc.frequency.setValueAtTime(300,now);
+osc.frequency.exponentialRampToValueAtTime(1200,now+.4);
+gain.gain.setValueAtTime(.15,now);
+gain.gain.linearRampToValueAtTime(0,now+.4);
+osc.start(now);
+osc.stop(now+.4);
+}
+}
+
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+
+const startBtn=document.getElementById("startBtn");
+const menuOverlay=document.getElementById("menuOverlay");
+const menuTitle=document.getElementById("menuTitle");
+const themeDropdown=document.getElementById("themeDropdown");
+
+const uiMultiplier=document.getElementById("uiMultiplier");
+const uiGold=document.getElementById("uiGold");
+const uiShield=document.getElementById("uiShield");
+
+const buyBasket=document.getElementById("buyBasket");
+const buyMagnet=document.getElementById("buyMagnet");
+const buyShield=document.getElementById("buyShield");
+
+const costBasket=document.getElementById("costBasket");
+const costMagnet=document.getElementById("costMagnet");
+const costShield=document.getElementById("costShield");
+
+let gameState="menu";
+let score=0;
+let gold=0;
+let lives=3;
+let combo=0;
+let comboTimer=0;
+
+let upgradeLevels={
+basket:0,
+magnet:0,
+shield:0
+};
+
+let upgradeCosts={
+basket:15,
+magnet:25,
+shield:40
+};
+
+const basket={
+x:207,
+y:540,
+width:85,
+height:22
+};
+
+let items=[];
+let particles=[];
+let floatingTexts=[];
+
+let currentTheme="sunny";
+let lastTime=0;
+let spawnAccumulator=0;
+
+const itemTypes={
+TACO:{
+color:"#ffbe0b",
+emoji:"🌮",
+points:10,
+hazard:false,
+speedBonus:0
+},
+BURRITO:{
+color:"#fb5607",
+emoji:"🌯",
+points:25,
+hazard:false,
+speedBonus:1.5
+},
+COIN:{
+color:"#ff007f",
+emoji:"🪙",
+points:0,
+gold:5,
+hazard:false,
+speedBonus:.5
+},
+PEPPER:{
+color:"#ff006e",
+emoji:"🌶️",
+points:0,
+hazard:true,
+speedBonus:1
+},
+BOMB:{
+color:"#3a0ca3",
+emoji:"💣",
+points:0,
+hazard:true,
+speedBonus:2
+}
+};
+
+const themes={
+sunny:{
+grad1:"#87CEEB",
+grad2:"#E0F6FF",
+basket:"#8B4513"
+},
+cyber:{
+grad1:"#0d0d1a",
+grad2:"#1a0033",
+basket:"#00f5d4"
+},
+space:{
+grad1:"#03071e",
+grad2:"#370617",
+basket:"#ffa200"
+},
+lava:{
+grad1:"#240046",
+grad2:"#9d0208",
+basket:"#ffb703"
+}
+};
+
+function loadProgress(){
+try{
+const saved=JSON.parse(localStorage.getItem("taco_progress"));
+
+if(!saved)return;
+
+gold=Number(saved.gold)||0;
+
+if(saved.upgradeLevels){
+upgradeLevels={
+basket:Math.min(5,Number(saved.upgradeLevels.basket)||0),
+magnet:Math.min(4,Number(saved.upgradeLevels.magnet)||0),
+shield:Math.min(1,Number(saved.upgradeLevels.shield)||0)
+};
+}
+
+if(saved.upgradeCosts){
+upgradeCosts={
+basket:Number(saved.upgradeCosts.basket)||15,
+magnet:Number(saved.upgradeCosts.magnet)||25,
+shield:40
+};
+}
+
+}catch(e){
+console.warn("Could not load saved progress.",e);
+}
+}
+
+function saveProgress(){
+localStorage.setItem("taco_progress",JSON.stringify({
+gold,
+upgradeLevels,
+upgradeCosts
+}));
+}
+
+function updateUI(){
+uiGold.textContent=`$${gold}`;
+
+const multiplier=(1+combo*.1).toFixed(1);
+uiMultiplier.textContent=`${multiplier}x`;
+
+costBasket.textContent=upgradeLevels.basket>=5?"MAX":`$${upgradeCosts.basket}`;
+costMagnet.textContent=upgradeLevels.magnet>=4?"MAX":`$${upgradeCosts.magnet}`;
+costShield.textContent=upgradeLevels.shield>=1?"MAX":`$${upgradeCosts.shield}`;
+
+buyBasket.disabled=gold<upgradeCosts.basket||upgradeLevels.basket>=5;
+buyMagnet.disabled=gold<upgradeCosts.magnet||upgradeLevels.magnet>=4;
+buyShield.disabled=gold<upgradeCosts.shield||upgradeLevels.shield>=1;
+
+if(upgradeLevels.shield>0){
+uiShield.textContent="READY";
+uiShield.style.color="#00f5d4";
+}else{
+uiShield.textContent="OFF";
+uiShield.style.color="#e94560";
+}
+}
+
+buyBasket.addEventListener("click",()=>{
+if(gold>=upgradeCosts.basket&&upgradeLevels.basket<5){
+gold-=upgradeCosts.basket;
+upgradeLevels.basket++;
+upgradeCosts.basket=Math.floor(upgradeCosts.basket*1.8);
+basket.width=85+upgradeLevels.basket*15;
+playSound("upgrade");
+saveProgress();
+updateUI();
+}
+});
+
+buyMagnet.addEventListener("click",()=>{
+if(gold>=upgradeCosts.magnet&&upgradeLevels.magnet<4){
+gold-=upgradeCosts.magnet;
+upgradeLevels.magnet++;
+upgradeCosts.magnet=Math.floor(upgradeCosts.magnet*2.2);
+playSound("upgrade");
+saveProgress();
+updateUI();
+}
+});
+
+buyShield.addEventListener("click",()=>{
+if(gold>=upgradeCosts.shield&&upgradeLevels.shield<1){
+gold-=upgradeCosts.shield;
+upgradeLevels.shield=1;
+playSound("upgrade");
+saveProgress();
+updateUI();
+}
+});
+
+function moveBasket(clientX){
+if(gameState!=="playing")return;
+
+const rect=canvas.getBoundingClientRect();
+const scaleX=canvas.width/rect.width;
+
+let x=(clientX-rect.left)*scaleX-basket.width/2;
+
+basket.x=Math.max(
+0,
+Math.min(canvas.width-basket.width,x)
+);
+}
+
+canvas.addEventListener("mousemove",e=>{
+moveBasket(e.clientX);
+});
+
+canvas.addEventListener("touchstart",e=>{
+e.preventDefault();
+if(e.touches.length>0)moveBasket(e.touches[0].clientX);
+},{passive:false});
+
+canvas.addEventListener("touchmove",e=>{
+e.preventDefault();
+if(e.touches.length>0)moveBasket(e.touches[0].clientX);
+},{passive:false});
+
+function resetRound(){
+score=0;
+lives=3;
+combo=0;
+comboTimer=0;
+items=[];
+particles=[];
+floatingTexts=[];
+basket.width=85+upgradeLevels.basket*15;
+basket.x=canvas.width/2-basket.width/2;
+updateUI();
+}
+
+function startGame(){
+initAudio();
+resetRound();
+gameState="playing";
+menuOverlay.style.display="none";
+startBtn.textContent="PLAY AGAIN";
+lastTime=performance.now();
+spawnAccumulator=0;
+}
+
+startBtn.addEventListener("click",startGame);
+
+function handleGameOver(){
+gameState="gameover";
+saveScore(score);
+renderLeaderboard();
+
+menuTitle.innerHTML=`
+GAME OVER<br>
+<span style="font-size:1.4rem;color:#ff006e">
+Final Score: ${score}
+</span>
+`;
+
+startBtn.textContent="PLAY AGAIN";
+menuOverlay.style.display="flex";
+}
+
+function spawnItem(){
+const keys=Object.keys(itemTypes);
+
+let randomType=keys[Math.floor(Math.random()*keys.length)];
+
+if(score<100){
+if(randomType==="BOMB"||randomType==="BURRITO"){
+randomType="TACO";
+}
+}
+
+const definition=itemTypes[randomType];
+
+const difficulty=Math.min(score*.005,5);
+
+items.push({
+x:Math.random()*(canvas.width-60)+30,
+y:-30,
+speed:3+Math.random()*2+difficulty+definition.speedBonus,
+def:definition
+});
+}
+
+function createExplosion(x,y,color,count=10){
+for(let i=0;i<count;i++){
+particles.push({
+x,
+y,
+vx:(Math.random()-.5)*8,
+vy:(Math.random()-.5)*8,
+radius:Math.random()*4+2,
+color,
+alpha:1,
+decay:Math.random()*.03+.01
+});
+}
+}
+
+function createFloatingText(x,y,text,color){
+floatingTexts.push({
+x,
+y,
+text,
+color,
+alpha:1,
+vy:-1.5
+});
+}
+
+function update(delta){
+if(gameState!=="playing")return;
+
+const spawnRate=.85-Math.min(score/3000,.45);
+
+spawnAccumulator+=delta/1000;
+
+if(spawnAccumulator>=spawnRate&&items.length<9){
+spawnAccumulator=0;
+spawnItem();
+}
+
+if(combo>0){
+comboTimer-=delta/16.67;
+
+if(comboTimer<=0){
+combo=0;
+updateUI();
+}
+}
+
+for(let i=items.length-1;i>=0;i--){
+const item=items[i];
+
+item.y+=item.speed*(delta/16.67);
+
+if(upgradeLevels.magnet>0&&!item.def.hazard){
+
+const basketCenter=basket.x+basket.width/2;
+const distance=basketCenter-item.x;
+
+const magnetRange=150+upgradeLevels.magnet*40;
+
+if(Math.abs(item.y-basket.y)<magnetRange){
+const magnetStrength=upgradeLevels.magnet*1.5;
+
+if(Math.abs(distance)>2){
+item.x+=Math.sign(distance)*magnetStrength;
+}
+}
+}
+
+const touchingBasket=
+item.y+15>=basket.y&&
+item.y-15<=basket.y+basket.height&&
+item.x+15>=basket.x&&
+item.x-15<=basket.x+basket.width;
+
+if(touchingBasket){
+
+if(item.def.hazard){
+
+if(upgradeLevels.shield>0){
+
+upgradeLevels.shield=0;
+
+createExplosion(item.x,item.y,"#00f5d4",25);
+
+createFloatingText(
+item.x,
+item.y-20,
+"BLOCKED!",
+"#00f5d4"
+);
+
+playSound("shield");
+saveProgress();
+updateUI();
+
+}else{
+
+lives--;
+combo=0;
+
+createExplosion(item.x,item.y,"#ff0000",20);
+
+createFloatingText(
+item.x,
+item.y-20,
+"-1 LIFE",
+"#ff0000"
+);
+
+playSound("hurt");
+updateUI();
+
+if(lives<=0){
+items.splice(i,1);
+handleGameOver();
+continue;
+}
+}
+
+}else{
+
+combo++;
+comboTimer=120;
+
+const multiplier=1+combo*.1;
+
+if(item.def.points>0){
+
+const pointsEarned=Math.floor(
+item.def.points*multiplier
+);
+
+score+=pointsEarned;
+
+createFloatingText(
+item.x,
+item.y-20,
+`+${pointsEarned}`,
+"#fff"
+);
+
+playSound("catch");
+}
+
+if(item.def.gold){
+
+gold+=item.def.gold;
+
+createFloatingText(
+item.x,
+item.y-20,
+`+$${item.def.gold}`,
+"#ffbe0b"
+);
+
+playSound("coin");
+saveProgress();
+}
+
+createExplosion(
+item.x,
+item.y,
+item.def.color,
+12
+);
+
+updateUI();
+}
+
+items.splice(i,1);
+continue;
+}
+
+if(item.y>canvas.height+30){
+
+if(!item.def.hazard){
+combo=0;
+updateUI();
+}
+
+items.splice(i,1);
+}
+}
+
+for(let i=particles.length-1;i>=0;i--){
+const p=particles[i];
+
+p.x+=p.vx*(delta/16.67);
+p.y+=p.vy*(delta/16.67);
+p.vy+=.08;
+p.alpha-=p.decay*(delta/16.67);
+
+if(p.alpha<=0){
+particles.splice(i,1);
+}
+}
+
+for(let i=floatingTexts.length-1;i>=0;i--){
+const text=floatingTexts[i];
+
+text.y+=text.vy*(delta/16.67);
+text.alpha-=.02*(delta/16.67);
+
+if(text.alpha<=0){
+floatingTexts.splice(i,1);
+}
+}
+}
+
+function drawBackground(theme){
+
+const gradient=ctx.createLinearGradient(
+0,0,0,canvas.height
+);
+
+gradient.addColorStop(0,theme.grad1);
+gradient.addColorStop(1,theme.grad2);
+
+ctx.fillStyle=gradient;
+ctx.fillRect(0,0,canvas.width,canvas.height);
+
+const time=Date.now()*.001;
+
+if(currentTheme==="sunny"){
+
+ctx.fillStyle="rgba(255,255,255,.35)";
+
+for(let i=0;i<5;i++){
+
+const x=
+((time*(8+i)+i*130)%(canvas.width+160))-80;
+
+const y=80+i*80;
+
+ctx.beginPath();
+
+ctx.arc(x,y,22,0,Math.PI*2);
+ctx.arc(x+25,y-10,30,0,Math.PI*2);
+ctx.arc(x+55,y,22,0,Math.PI*2);
+
+ctx.fill();
+}
+}
+
+if(currentTheme==="space"||currentTheme==="cyber"){
+
+for(let i=0;i<70;i++){
+
+const x=(i*83)%canvas.width;
+const y=(i*47)%canvas.height;
+
+const twinkle=.25+Math.sin(time*3+i)*.2;
+
+ctx.fillStyle=`rgba(255,255,255,${twinkle})`;
+
+ctx.fillRect(x,y,2,2);
+}
+}
+
+if(currentTheme==="lava"){
+
+for(let i=0;i<15;i++){
+
+const x=(i*91+time*10)%canvas.width;
+
+const y=
+canvas.height-
+((time*35+i*43)%canvas.height);
+
+ctx.fillStyle="rgba(255,180,0,.35)";
+ctx.fillRect(x,y,3,3);
+}
+}
+}
+
+function draw(){
+
+const theme=themes[currentTheme];
+
+drawBackground(theme);
+
+ctx.save();
+
+ctx.fillStyle=theme.basket;
+
+ctx.beginPath();
+
+ctx.roundRect(
+basket.x,
+basket.y,
+basket.width,
+basket.height,
+8
+);
+
+ctx.fill();
+
+ctx.fillStyle="rgba(255,255,255,.25)";
+
+ctx.fillRect(
+basket.x+8,
+basket.y+4,
+basket.width-16,
+4
+);
+
+ctx.restore();
+
+if(upgradeLevels.shield>0){
+
+const pulse=.4+
+Math.sin(Date.now()*.01)*.2;
+
+ctx.save();
+
+ctx.strokeStyle=`rgba(0,245,212,${pulse})`;
+ctx.lineWidth=4;
+
+ctx.beginPath();
+
+ctx.arc(
+basket.x+basket.width/2,
+basket.y+basket.height/2,
+basket.width*.65,
+Math.PI,
+0
+);
+
+ctx.stroke();
+
+ctx.restore();
+}
+
+for(const item of items){
+
+ctx.save();
+
+ctx.font="26px sans-serif";
+ctx.textAlign="center";
+ctx.textBaseline="middle";
+
+ctx.fillText(
+item.def.emoji,
+item.x,
+item.y
+);
+
+ctx.restore();
+}
+
+for(const p of particles){
+
+ctx.save();
+
+ctx.globalAlpha=Math.max(0,p.alpha);
+ctx.fillStyle=p.color;
+
+ctx.beginPath();
+
+ctx.arc(
+p.x,
+p.y,
+p.radius,
+0,
+Math.PI*2
+);
+
+ctx.fill();
+
+ctx.restore();
+}
+
+for(const ft of floatingTexts){
+
+ctx.save();
+
+ctx.globalAlpha=Math.max(0,ft.alpha);
+ctx.fillStyle=ft.color;
+ctx.font="bold 16px sans-serif";
+ctx.textAlign="center";
+
+ctx.fillText(
+ft.text,
+ft.x,
+ft.y
+);
+
+ctx.restore();
+}
+
+ctx.save();
+
+ctx.fillStyle="rgba(0,0,0,.4)";
+
+ctx.beginPath();
+
+ctx.roundRect(
+10,
+10,
+150,
+40,
+6
+);
+
+ctx.fill();
+
+ctx.fillStyle="#fff";
+ctx.font="bold 18px sans-serif";
+ctx.textAlign="left";
+
+ctx.fillText(
+`Score: ${score}`,
+20,
+36
+);
+
+let hearts="";
+
+for(let i=0;i<3;i++){
+hearts+=i<lives?"❤️":"🖤";
+}
+
+ctx.font="20px sans-serif";
+ctx.textAlign="right";
+
+ctx.fillText(
+hearts,
+canvas.width-15,
+35
+);
+
+if(combo>2){
+
+ctx.textAlign="center";
+
+ctx.fillStyle=
+`rgba(255,190,11,${Math.min(1,comboTimer/30)})`;
+
+ctx.font="italic bold 16px sans-serif";
+
+ctx.fillText(
+`${combo} CATCH STREAK!`,
+canvas.width/2,
+35
+);
+}
+
+ctx.restore();
+}
+
+function saveScore(newScore){
+
+let scores=[];
+
+try{
+scores=JSON.parse(
+localStorage.getItem("tco_scores")
+)||[];
+}catch{
+scores=[];
+}
+
+scores.push({
+score:newScore,
+date:new Date().toLocaleDateString()
+});
+
+scores.sort((a,b)=>b.score-a.score);
+
+scores=scores.slice(0,5);
+
+localStorage.setItem(
+"tco_scores",
+JSON.stringify(scores)
+);
+}
+
+function renderLeaderboard(){
+
+const list=document.getElementById("leaderboard");
+
+let scores=[];
+
+try{
+scores=JSON.parse(
+localStorage.getItem("tco_scores")
+)||[];
+}catch{
+scores=[];
+}
+
+if(scores.length===0){
+scores=[
+{
+score:0,
+date:"-"
+}
+];
+}
+
+list.innerHTML=scores.map((s,i)=>`
+<li>
+<span>#${i+1} ${s.date}</span>
+<strong>${s.score}</strong>
+</li>
+`).join("");
+}
+
+themeDropdown.addEventListener("change",event=>{
+currentTheme=event.target.value;
+});
+
+function loop(timestamp){
+
+const delta=Math.min(
+timestamp-lastTime||16.67,
+50
+);
+
+lastTime=timestamp;
+
+update(delta);
+draw();
+
+requestAnimationFrame(loop);
+}
+
+loadProgress();
+
+basket.width=
+85+upgradeLevels.basket*15;
+
+renderLeaderboard();
+updateUI();
+
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
+
+
