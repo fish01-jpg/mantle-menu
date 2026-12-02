@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Infinity RNG: Evolution</title>
+    <style>
+        :root { --aura-color: transparent; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0d0d12; color: #ffffff; margin: 0; padding: 20px; text-align: center; overflow-x: hidden; }
+        #aura-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: -1; box-shadow: inset 0 0 100px var(--aura-color); transition: box-shadow 1s ease; }
+        .container { max-width: 1000px; margin: auto; background: #1a1a24; padding: 30px; border-radius: 12px; box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5); border: 1px solid #333; position: relative; }
+        .roll-display { background: rgba(5, 5, 8, 0.8); padding: 40px 20px; border-radius: 8px; margin-bottom: 20px; border: 2px solid #333; min-height: 120px; }
+        #current-roll { font-size: 3.5em; font-weight: bold; margin: 0; text-transform: uppercase; letter-spacing: 2px; }
+        #roll-chance { font-size: 1.2em; color: #aaa; margin-top: 10px; font-family: monospace; }
+        .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; text-align: left; }
+        .panel { background: #232330; padding: 15px; border-radius: 8px; border: 1px solid #333; }
+        .panel h2 { color: #00e6ff; margin-top: 0; font-size: 1.1em; border-bottom: 1px solid #444; padding-bottom: 5px; }
+        ul { list-style: none; padding: 0; margin: 0; max-height: 400px; overflow-y: auto; }
+        li { padding: 10px; border-bottom: 1px solid #2a2a35; display: flex; justify-content: space-between; align-items: center; }
+        .equip-btn { background: #444; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+        .equip-btn.active { background: #00e6ff; color: #000; font-weight: bold; }
+        .craft-card { background: #1a1a24; padding: 10px; border-radius: 6px; margin-bottom: 10px; border: 1px solid #444; }
+        .craft-btn { width: 100%; margin-top: 5px; background: #ffcc00; border: none; padding: 5px; cursor: pointer; font-weight: bold; border-radius: 4px; }
+        .relic-item { background: #1a1a24; margin-bottom: 10px; padding: 10px; border-radius: 5px; border-left: 4px solid #ffcc00; }
+        .controls { display: flex; justify-content: center; gap: 10px; margin: 20px 0; }
+        #spin-btn { background: #00e6ff; border: none; padding: 15px 30px; font-weight: bold; border-radius: 5px; color: #000; font-size: 1.2em; cursor: pointer; }
+        .save-controls { margin-top: 30px; padding-top: 20px; border-top: 1px solid #333; display: flex; justify-content: center; gap: 10px; }
+        #save-status { color: #44cc44; opacity: 0; transition: opacity 0.5s; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div id="aura-overlay"></div>
+    <div class="container">
+        <h1>🎲 Infinity RNG</h1>
+        <div class="subtitle">Total Spins: <span id="spin-count">0</span> | Luck Multiplier: <span id="luck-mult" style="color:#00ffcc">1.0x</span></div>
+        
+        <div class="roll-display">
+            <div id="current-roll">READY?</div>
+            <div id="roll-chance">Equip an Aura for screen effects!</div>
+        </div>
+
+        <div class="controls">
+            <button id="spin-btn" onclick="spin()">🎰 SPIN</button>
+            <button id="auto-btn" onclick="toggleAutoSpin()" disabled>🔒 AUTO (LOCKED)</button>
+        </div>
+
+        <div class="panels">
+            <div class="panel">
+                <h2>🎒 INVENTORY</h2>
+                <ul id="inventory-list"></ul>
+            </div>
+            <div class="panel">
+                <h2>⚒️ CRAFTING</h2>
+                <div id="crafting-list">
+                    <div class="craft-card">
+                        <strong>Luck Potion (+0.5 Luck)</strong>
+                        <div style="font-size: 0.8em; color: #aaa;">Cost: 100 Commons</div>
+                        <button class="craft-btn" onclick="craft('potion')">CRAFT</button>
+                    </div>
+                </div>
+                <h2 style="margin-top: 20px;">🏺 RELICS</h2>
+                <div id="relics-list"></div>
+                <p id="next-relic-text">Next Relic at: <span id="next-relic">50</span> spins.</p>
+            </div>
+        </div>
+
+        <div class="save-controls">
+            <button onclick="saveGame()">💾 SAVE</button>
+            <button onclick="wipeSave()" style="background:#662222; color: white;">🗑️ WIPE</button>
+            <div id="save-status">Saved!</div>
+        </div>
+    </div>
+
+<script>
+    const items = [
+        { name: "god of all things", chance: 500000000, color: "#255000" },
+        { name: "Error 404", chance: 50000000, color: "#111111" },
+        { name: "Infinity", chance: 10000000, color: "#ff00aa" },
+        { name: "The Absolute", chance: 5000000, color: "#fffacd" },
+        { name: "The Singularity", chance: 1000000, color: "#ff0000" },
+        { name: "Enigma", chance: 900000, color: "#ff1a1a" },
+        { name: "Paradox", chance: 750000, color: "#ff3333" },
+        { name: "Quantum", chance: 600000, color: "#ff4d4d" },
+        { name: "Cosmic", chance: 500000, color: "#ff00ff" },
+        { name: "Abyssal", chance: 400000, color: "#cc00cc" },
+        { name: "Void", chance: 300000, color: "#990099" },
+        { name: "Ethereal", chance: 200000, color: "#e6e6fa" },
+        { name: "Zenith", chance: 150000, color: "#ffffff" },
+        { name: "Sovereign", chance: 100000, color: "#ffcc00" },
+        { name: "Titan", chance: 75000, color: "#e6b800" },
+        { name: "Godlike", chance: 50000, color: "#cca300" },
+        { name: "Omnipresent", chance: 25000, color: "#00ffcc" },
+        { name: "Multiversal", chance: 10000, color: "#00e6b8" },
+        { name: "Universal", chance: 5000, color: "#00ccaa" },
+        { name: "Galaxy", chance: 2500, color: "#0000ff" },
+        { name: "Astral", chance: 1000, color: "#3333ff" },
+        { name: "Celestial", chance: 500, color: "#6666ff" },
+        { name: "Divine", chance: 250, color: "#ff9900" },
+        { name: "Mythic", chance: 100, color: "#ff6600" },
+        { name: "Legendary", chance: 50, color: "#ff3300" },
+        { name: "Epic", chance: 25, color: "#9900ff" },
+        { name: "Rare", chance: 10, color: "#0099ff" },
+        { name: "Good", chance: 5, color: "#33cc33" },
+        { name: "Common", chance: 1, color: "#aaaaaa" }
+    ].sort((a, b) => b.chance - a.chance);
+
+    let totalSpins = 0;
+    let luckMultiplier = 1.0;
+    let inventory = {};
+    let equippedAura = null;
+    let isAutoSpinning = false;
+    let autoSpinInterval = null;
+    let autoSpinSpeed = 1000;
+    let unlockedRelicIndex = 0;
+
+    const relics = [
+        { spinsNeeded: 50, name: "Rusty Gear", desc: "Unlocks Auto-Spin.", effect: () => { 
+            const btn = document.getElementById("auto-btn");
+            btn.disabled = false; btn.innerText = "🔄 START AUTO-SPIN"; btn.style.background = "#ff007f"; btn.style.color = "white"; btn.style.cursor = "pointer";
+        }},
+        { spinsNeeded: 150, name: "Four-Leaf Clover", desc: "Luck +50%.", effect: () => { luckMultiplier += 0.5; updateLuckUI(); }},
+        { spinsNeeded: 300, name: "Time Crystal", desc: "2x Auto-spin Speed.", effect: () => { autoSpinSpeed = 500; if(isAutoSpinning) restartAuto(); }},
+        { spinsNeeded: 500, name: "Golden Horseshoe", desc: "Luck +100%.", effect: () => { luckMultiplier += 1.0; updateLuckUI(); }},
+        { spinsNeeded: 1000, name: "The RNG Gauntlet", desc: "Luck +300%.", effect: () => { luckMultiplier += 3.0; updateLuckUI(); }}
+    ];
+
+    function spin() {
+        totalSpins++;
+        document.getElementById("spin-count").innerText = totalSpins;
+        
+        let rollVal = Math.random() / luckMultiplier;
+        let wonItem = items[items.length - 1]; 
+
+        for (let item of items) {
+            if (rollVal <= (1 / item.chance)) {
+                wonItem = item;
+                break;
+            }
+        }
+
+        inventory[wonItem.name] = (inventory[wonItem.name] || 0) + 1;
+        
+        document.getElementById("current-roll").innerText = wonItem.name;
+        document.getElementById("current-roll").style.color = wonItem.color;
+        document.getElementById("roll-chance").innerText = `1 in ${wonItem.chance.toLocaleString()}`;
+
+        checkRelics();
+        updateInventoryUI();
+    }
+
+    function toggleAutoSpin() {
+        isAutoSpinning = !isAutoSpinning;
+        const btn = document.getElementById("auto-btn");
+        if (isAutoSpinning) {
+            btn.innerText = "🛑 STOP AUTO-SPIN";
+            btn.style.background = "#662222";
+            autoSpinInterval = setInterval(spin, autoSpinSpeed);
+        } else {
+            btn.innerText = "🔄 START AUTO-SPIN";
+            btn.style.background = "#ff007f";
+            clearInterval(autoSpinInterval);
+        }
+    }
+
+    function restartAuto() {
+        clearInterval(autoSpinInterval);
+        autoSpinInterval = setInterval(spin, autoSpinSpeed);
+    }
+
+    function updateInventoryUI() {
+        const list = document.getElementById("inventory-list");
+        list.innerHTML = "";
+        Object.keys(inventory).sort((a,b) => {
+            const itemA = items.find(i => i.name === a);
+            const itemB = items.find(i => i.name === b);
+            return itemB.chance - itemA.chance;
+        }).forEach(name => {
+            const item = items.find(i => i.name === name);
+            const li = document.createElement("li");
+            li.innerHTML = `
+                <span style="color:${item.color}">${name} (x${inventory[name]})</span>
+                <button class="equip-btn ${equippedAura === name ? 'active' : ''}" 
+                    onclick="equip('${name}')">${equippedAura === name ? 'EQUIPPED' : 'EQUIP'}</button>
+            `;
+            list.appendChild(li);
+        });
+    }
+
+    function equip(name) {
+        equippedAura = name;
+        const item = items.find(i => i.name === name);
+        document.documentElement.style.setProperty('--aura-color', item.color);
+        updateInventoryUI();
+    }
+
+    function craft(type) {
+        if (type === 'potion') {
+            if (inventory["Common"] >= 100) {
+                inventory["Common"] -= 100;
+                luckMultiplier += 0.5;
+                updateLuckUI();
+                updateInventoryUI();
+                showStatus("Crafted Luck Potion!");
+            } else {
+                alert("Need 100 Commons!");
+            }
+        }
+    }
+
+    function checkRelics() {
+        if (unlockedRelicIndex < relics.length) {
+            const next = relics[unlockedRelicIndex];
+            document.getElementById("next-relic").innerText = next.spinsNeeded;
+            if (totalSpins >= next.spinsNeeded) {
+                next.effect();
+                const list = document.getElementById("relics-list");
+                const div = document.createElement("div");
+                div.className = "relic-item";
+                div.innerHTML = `<strong>${next.name}</strong><br><small>${next.desc}</small>`;
+                list.appendChild(div);
+                unlockedRelicIndex++;
+                if(unlockedRelicIndex < relics.length) {
+                    document.getElementById("next-relic").innerText = relics[unlockedRelicIndex].spinsNeeded;
+                } else {
+                    document.getElementById("next-relic-text").innerText = "All Relics Found!";
+                }
+            }
+        }
+    }
+
+    function updateLuckUI() {
+        document.getElementById("luck-mult").innerText = luckMultiplier.toFixed(1) + "x";
+    }
+
+    function showStatus(text) {
+        const status = document.getElementById("save-status");
+        status.innerText = text;
+        status.style.opacity = 1;
+        setTimeout(() => { status.style.opacity = 0; }, 2000);
+    }
+
+    function saveGame() {
+        const data = { totalSpins, luckMultiplier, inventory, equippedAura, unlockedRelicIndex, autoSpinSpeed };
+        localStorage.setItem("rngSave", JSON.stringify(data));
+        showStatus("Saved!");
+    }
+
+    function wipeSave() {
+        if(confirm("Wipe all progress?")) {
+            localStorage.removeItem("rngSave");
+            location.reload();
+        }
+    }
+
+    window.onload = () => {
+        const saved = JSON.parse(localStorage.getItem("rngSave"));
+        if (saved) {
+            totalSpins = saved.totalSpins || 0;
+            luckMultiplier = saved.luckMultiplier || 1.0;
+            inventory = saved.inventory || {};
+            equippedAura = saved.equippedAura;
+            unlockedRelicIndex = 0;
+            
+            document.getElementById("spin-count").innerText = totalSpins;
+            updateLuckUI();
+            updateInventoryUI();
+            if (equippedAura) equip(equippedAura);
+            
+            const targetRelicIndex = saved.unlockedRelicIndex;
+            for(let i=0; i < targetRelicIndex; i++) {
+                totalSpins = relics[i].spinsNeeded;
+                checkRelics();
+            }
+            totalSpins = saved.totalSpins;
+            document.getElementById("spin-count").innerText = totalSpins;
+        }
+    };
+</script>
+</body>
+</html>
+
