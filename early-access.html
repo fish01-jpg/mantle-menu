@@ -1014,9 +1014,36 @@ await gh(folder+'/'+g.slug+'.html',g.html,'fish01-jpg/mantle-menu','main',d.toke
 form.elements.token.value='';};
 $('#spmExport').onclick=()=>{const data=JSON.stringify(games().map(({html,...x})=>x),null,2),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download='games.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 async function loadManifest(){
-const folder=pageSection==='early'?'early-access':'games';
-const base='https://raw.githubusercontent.com/fish01-jpg/mantle-menu/main/';
-try{const r=await fetch(base+folder+'/manifest.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('manifest '+r.status);const list=await r.json();let local=games().filter(x=>x.section!==pageSection);for(const m of Array.isArray(list)?list:[]){if(!m||!m.slug)continue;const path=m.path||folder+'/'+m.slug+'.html';const h=await fetch(base+path+'?t='+Date.now(),{cache:'no-store'});if(h.ok)local.push({...m,section:pageSection,path,html:await h.text()});}save(local);}catch(e){console.warn('Game manifest load failed',e);}}
+  const owner='fish01-jpg',repo='mantle-menu',branch='main',folder='early-access';
+  const raw='https://raw.githubusercontent.com/'+owner+'/'+repo+'/'+branch+'/';
+  const api='https://api.github.com/repos/'+owner+'/'+repo+'/contents/'+folder+'?ref='+encodeURIComponent(branch);
+  let list=[];
+  try{
+    const manifest=await fetch(raw+folder+'/manifest.json?t='+Date.now(),{cache:'no-store'});
+    if(manifest.ok){const data=await manifest.json();if(Array.isArray(data))list=data;}
+  }catch(e){}
+  if(!list.length){
+    try{
+      const directory=await fetch(api,{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
+      if(directory.ok){
+        const files=await directory.json();
+        list=(Array.isArray(files)?files:[]).filter(f=>f.type==='file'&&/\.html?$/i.test(f.name)).map(f=>{
+          const slug=f.name.replace(/\.html?$/i,'');
+          return {slug,title:slug.replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),description:'Early access game',section:'early',path:f.path};
+        });
+      }
+    }catch(e){console.warn('Early access directory load failed',e);}
+  }
+  try{
+    let local=games().filter(x=>x.section!=='early');
+    for(const m of list){
+      if(!m||!m.slug)continue;
+      const path=(m.path&&m.path.startsWith(folder+'/'))?m.path:folder+'/'+(m.path||m.slug+'.html').replace(/^early-access\//,'');
+      try{const h=await fetch(raw+path+'?t='+Date.now(),{cache:'no-store'});if(h.ok)local.push({...m,section:'early',path,html:await h.text()});}catch(e){}
+    }
+    save(local);
+  }catch(e){console.warn('Early access game load failed',e);}
+}
 loadManifest().finally(render);window.addEventListener('storage',render);
 })();
 </script>
