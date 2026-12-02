@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>Life Simulator - Live Your Story</title>
+ <script src="https://cdn.tailwindcss.com"></script>
+ <style>
+   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap');
+   body {
+     font-family: 'Inter', sans-serif;
+     background-color: #0f172a;
+     color: #f8fafc;
+     user-select: none;
+   }
+   .custom-scrollbar::-webkit-scrollbar {
+     width: 6px;
+   }
+   .custom-scrollbar::-webkit-scrollbar-track {
+     background: rgba(15, 23, 42, 0.6);
+   }
+   .custom-scrollbar::-webkit-scrollbar-thumb {
+     background: #334155;
+     border-radius: 4px;
+   }
+   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+     background: #475569;
+   }
+   .stat-bar {
+     transition: width 0.4s ease-in-out, background-color 0.4s ease;
+   }
+   .animate-pop {
+     animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+   }
+   @keyframes popIn {
+     0% { transform: scale(0.9); opacity: 0; }
+     100% { transform: scale(1); opacity: 1; }
+   }
+ </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden bg-slate-950 text-slate-100">
+
+
+ <!-- TOP HEADER -->
+ <header class="bg-slate-900 border-b border-slate-800 p-4 flex justify-between items-center shadow-lg z-10">
+   <div class="flex items-center space-x-3">
+     <div id="genderIcon" class="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xl border border-emerald-500/30">
+       👤
+     </div>
+     <div>
+       <h1 id="charName" class="font-bold text-lg leading-tight text-emerald-400">Loading...</h1>
+       <p id="charSubtitle" class="text-xs text-slate-400">Age 0 • Unemployed</p>
+     </div>
+   </div>
+   <div class="text-right">
+     <div class="text-xs text-slate-400">Bank Balance</div>
+     <div id="charMoney" class="font-extrabold text-lg text-emerald-400">$0</div>
+   </div>
+ </header>
+
+
+ <!-- MAIN CONTENT AREA -->
+ <main class="flex-1 flex flex-col md:flex-row overflow-hidden max-w-6xl w-full mx-auto p-2 md:p-4 gap-4">
+
+
+   <!-- LEFT PANEL: Stats & Action Controls -->
+   <section class="w-full md:w-80 flex flex-col gap-4 shrink-0">
+    
+     <!-- STATS CARD -->
+     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-md flex flex-col gap-3">
+       <h2 class="text-xs uppercase tracking-wider font-semibold text-slate-400 border-b border-slate-800 pb-2">Character Stats</h2>
+      
+       <!-- Happiness -->
+       <div>
+         <div class="flex justify-between text-xs mb-1 font-medium">
+           <span class="text-amber-400">😃 Happiness</span>
+           <span id="statValHappiness" class="text-slate-300">50%</span>
+         </div>
+         <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+           <div id="statBarHappiness" class="stat-bar h-full bg-amber-400" style="width: 50%;"></div>
+         </div>
+       </div>
+
+
+       <!-- Health -->
+       <div>
+         <div class="flex justify-between text-xs mb-1 font-medium">
+           <span class="text-emerald-400">❤️ Health</span>
+           <span id="statValHealth" class="text-slate-300">50%</span>
+         </div>
+         <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+           <div id="statBarHealth" class="stat-bar h-full bg-emerald-400" style="width: 50%;"></div>
+         </div>
+       </div>
+
+
+       <!-- Smarts -->
+       <div>
+         <div class="flex justify-between text-xs mb-1 font-medium">
+           <span class="text-blue-400">🧠 Smarts</span>
+           <span id="statValSmarts" class="text-slate-300">50%</span>
+         </div>
+         <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+           <div id="statBarSmarts" class="stat-bar h-full bg-blue-400" style="width: 50%;"></div>
+         </div>
+       </div>
+
+
+       <!-- Looks -->
+       <div>
+         <div class="flex justify-between text-xs mb-1 font-medium">
+           <span class="text-rose-400">✨ Looks</span>
+           <span id="statValLooks" class="text-slate-300">50%</span>
+         </div>
+         <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+           <div id="statBarLooks" class="stat-bar h-full bg-rose-400" style="width: 50%;"></div>
+         </div>
+       </div>
+     </div>
+
+
+     <!-- PRIMARY AGE UP BUTTON -->
+     <button id="btnAgeUp" onclick="ageUp()" class="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xl rounded-2xl shadow-lg shadow-emerald-950/50 transform active:scale-95 transition-all flex items-center justify-center space-x-2 cursor-pointer border border-emerald-400/30">
+       <span>AGE UP (+1 YEAR)</span>
+       <span class="text-2xl">➕</span>
+     </button>
+
+
+     <!-- NAVIGATION TABS -->
+     <nav class="bg-slate-900 border border-slate-800 rounded-2xl p-2 grid grid-cols-3 gap-1 text-xs font-semibold">
+       <button onclick="switchTab('log')" id="tabBtnLog" class="tab-btn active py-2.5 rounded-xl bg-slate-800 text-emerald-400 flex flex-col items-center gap-1 transition">
+         <span class="text-base">📜</span> Age Log
+       </button>
+       <button onclick="switchTab('relationships')" id="tabBtnRelationships" class="tab-btn py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/50 flex flex-col items-center gap-1 transition">
+         <span class="text-base">👥</span> Relations
+       </button>
+       <button onclick="switchTab('occupation')" id="tabBtnOccupation" class="tab-btn py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/50 flex flex-col items-center gap-1 transition">
+         <span class="text-base">💼</span> Career
+       </button>
+       <button onclick="switchTab('activities')" id="tabBtnActivities" class="tab-btn py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/50 flex flex-col items-center gap-1 transition">
+         <span class="text-base">⚡</span> Activities
+       </button>
+       <button onclick="switchTab('assets')" id="tabBtnAssets" class="tab-btn py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/50 flex flex-col items-center gap-1 transition">
+         <span class="text-base">🏠</span> Assets
+       </button>
+       <button onclick="switchTab('emigrate')" id="tabBtnEmigrate" class="tab-btn py-2.5 rounded-xl text-slate-400 hover:bg-slate-800/50 flex flex-col items-center gap-1 transition">
+         <span class="text-base">✈️</span> Emigrate
+       </button>
+     </nav>
+   </section>
+
+
+   <!-- RIGHT PANEL: Tab Content Screens -->
+   <section class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col overflow-hidden relative shadow-md">
+    
+     <!-- TAB 1: AGE LOG -->
+     <div id="tabLog" class="tab-content flex-1 flex flex-col overflow-hidden">
+       <h2 class="text-base font-bold text-slate-200 mb-2 flex items-center justify-between">
+         <span>Chronological Life Log</span>
+         <span id="logCounter" class="text-xs font-normal text-slate-400">Year 0</span>
+       </h2>
+       <div id="logContainer" class="flex-1 overflow-y-auto space-y-2 pr-2 custom-scrollbar text-sm">
+         <!-- Log entries injected dynamically -->
+       </div>
+     </div>
+
+
+     <!-- TAB 2: RELATIONSHIPS -->
+     <div id="tabRelationships" class="tab-content hidden flex-1 flex flex-col overflow-hidden">
+       <h2 class="text-base font-bold text-slate-200 mb-3">Family & Friends</h2>
+       <div id="relationshipsList" class="flex-1 overflow-y-auto space-y-3 pr-2 custom-scrollbar">
+         <!-- Dynamic Relationships List -->
+       </div>
+     </div>
+
+
+     <!-- TAB 3: OCCUPATION & EDUCATION -->
+     <div id="tabOccupation" class="tab-content hidden flex-1 flex flex-col overflow-hidden">
+       <h2 class="text-base font-bold text-slate-200 mb-3">School & Career</h2>
+       <div id="occupationContent" class="flex-1 overflow-y-auto space-y-4 pr-2 custom-scrollbar">
+         <!-- Dynamic Occupation / School Status -->
+       </div>
+     </div>
+
+
+     <!-- TAB 4: ACTIVITIES & CRIME -->
+     <div id="tabActivities" class="tab-content hidden flex-1 flex flex-col overflow-hidden">
+       <h2 class="text-base font-bold text-slate-200 mb-3">Activities & Choices</h2>
+       <div class="flex-1 overflow-y-auto space-y-3 pr-2 custom-scrollbar">
+        
+         <div id="activitiesList" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+           <!-- Dynamic Actions -->
+         </div>
+       </div>
+     </div>
+
+
+     <!-- TAB 5: ASSETS -->
+     <div id="tabAssets" class="tab-content hidden flex-1 flex flex-col overflow-hidden">
+       <h2 class="text-base font-bold text-slate-200 mb-3">Properties & Vehicles</h2>
+       <div id="assetsContent" class="flex-1 overflow-y-auto space-y-4 pr-2 custom-scrollbar">
+         <!-- Dynamic Assets -->
+       </div>
+     </div>
+
+
+     <!-- TAB 6: EMIGRATION -->
+     <div id="tabEmigrate" class="tab-content hidden flex-1 flex flex-col overflow-hidden">
+       <h2 class="text-base font-bold text-slate-200 mb-3">Emigrate to New Country</h2>
+       <div id="emigrateContent" class="flex-1 overflow-y-auto space-y-3 pr-2 custom-scrollbar">
+         <!-- Dynamic Emigration options -->
+       </div>
+     </div>
+
+
+   </section>
+ </main>
+
+
+ <!-- MODAL DIALOG FOR CHOICE EVENTS -->
+ <div id="eventModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+   <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl animate-pop flex flex-col gap-4">
+     <div class="flex items-center space-x-3 border-b border-slate-800 pb-3">
+       <span id="modalIcon" class="text-3xl">❓</span>
+       <div>
+         <h3 id="modalTitle" class="text-lg font-bold text-slate-100">Life Event</h3>
+         <p id="modalCategory" class="text-xs text-slate-400 uppercase tracking-wider">Choice Required</p>
+       </div>
+     </div>
+     <p id="modalDescription" class="text-sm text-slate-300 leading-relaxed">Event details go here...</p>
+     <div id="modalChoices" class="flex flex-col gap-2 mt-2">
+       <!-- Choice buttons generated dynamically -->
+     </div>
+   </div>
+ </div>
+
+
+ <!-- END OF LIFE / DEATH OVERLAY -->
+ <div id="deathModal" class="fixed inset-0 bg-slate-950/95 z-50 hidden flex items-center justify-center p-4">
+   <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center flex flex-col items-center gap-4 animate-pop">
+     <div class="w-20 h-20 rounded-full bg-rose-500/10 text-rose-500 flex items-center justify-center text-4xl border border-rose-500/20">
+       🪦
+     </div>
+     <div>
+       <h2 id="deathTitle" class="text-2xl font-black text-slate-100">You Died</h2>
+       <p id="deathReason" class="text-sm text-slate-400 mt-1">Died peacefully at age 85</p>
+     </div>
+
+
+     <div class="w-full bg-slate-950/60 border border-slate-800/80 rounded-xl p-4 my-2 text-left space-y-2 text-sm">
+       <div class="flex justify-between"><span class="text-slate-400">Final Age:</span> <span id="deathAge" class="font-bold text-slate-200">0</span></div>
+       <div class="flex justify-between"><span class="text-slate-400">Net Worth:</span> <span id="deathNetWorth" class="font-bold text-emerald-400">$0</span></div>
+       <div class="flex justify-between"><span class="text-slate-400">Career:</span> <span id="deathCareer" class="font-bold text-slate-200">None</span></div>
+       <div class="flex justify-between items-center"><span class="text-slate-400">Ribbon Achieved:</span> <span id="deathRibbon" class="font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs">Unremarkable</span></div>
+     </div>
+
+
+     <button onclick="startNewLife()" class="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl shadow-lg transition active:scale-95 cursor-pointer">
+       Start New Life
+     </button>
+   </div>
+ </div>
+
+
+ <!-- GAME LOGIC SCRIPT -->
+ <script>
+   // AUDIO SYNTHESIZER FOR SFX
+   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+   function playSFX(type) {
+     if (audioCtx.state === 'suspended') audioCtx.resume();
+     const osc = audioCtx.createOscillator();
+     const gain = audioCtx.createGain();
+     osc.connect(gain);
+     gain.connect(audioCtx.destination);
+     const now = audioCtx.currentTime;
+
+
+     if (type === 'click') {
+       osc.frequency.setValueAtTime(400, now);
+       osc.frequency.exponentialRampToValueAtTime(200, now + 0.05);
+       gain.gain.setValueAtTime(0.1, now);
+       gain.gain.linearRampToValueAtTime(0.01, now + 0.05);
+       osc.start(now);
+       osc.stop(now + 0.05);
+     } else if (type === 'age') {
+       osc.frequency.setValueAtTime(220, now);
+       osc.frequency.exponentialRampToValueAtTime(440, now + 0.15);
+       gain.gain.setValueAtTime(0.15, now);
+       gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+       osc.start(now);
+       osc.stop(now + 0.15);
+     } else if (type === 'money') {
+       osc.frequency.setValueAtTime(587.33, now); // D5
+       osc.frequency.setValueAtTime(880, now + 0.08); // A5
+       gain.gain.setValueAtTime(0.15, now);
+       gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+       osc.start(now);
+       osc.stop(now + 0.2);
+     } else if (type === 'bad') {
+       osc.type = 'sawtooth';
+       osc.frequency.setValueAtTime(150, now);
+       osc.frequency.linearRampToValueAtTime(80, now + 0.2);
+       gain.gain.setValueAtTime(0.15, now);
+       gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+       osc.start(now);
+       osc.stop(now + 0.2);
+     }
+   }
+
+
+   // GAME DATA & CONSTANTS
+   const FIRST_NAMES_MALE = ["James", "John", "Robert", "Michael", "William", "David", "Richard", "Joseph", "Thomas", "Charles", "Lucas", "Mateo", "Liam", "Oliver", "Noah"];
+   const FIRST_NAMES_FEMALE = ["Mary", "Patricia", "Jennifer", "Linda", "Elizabeth", "Barbara", "Susan", "Jessica", "Sarah", "Karen", "Emma", "Olivia", "Ava", "Sophia", "Isabella"];
+   const LAST_NAMES = ["Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson"];
+  
+   const COUNTRIES = [
+     { name: "United States", cities: ["New York", "Los Angeles", "Chicago", "Houston"] },
+     { name: "United Kingdom", cities: ["London", "Manchester", "Edinburgh", "Birmingham"] },
+     { name: "Canada", cities: ["Toronto", "Vancouver", "Montreal", "Calgary"] },
+     { name: "Australia", cities: ["Sydney", "Melbourne", "Brisbane", "Perth"] },
+     { name: "Japan", cities: ["Tokyo", "Osaka", "Kyoto", "Yokohama"] },
+     { name: "Germany", cities: ["Berlin", "Munich", "Hamburg", "Frankfurt"] }
+   ];
+
+
+   const JOB_CATALOG = [
+     { id: "paperboy", title: "Paper Delivery", reqEdu: "none", minAge: 12, pay: 3000, promo: null },
+     { id: "janitor", title: "Janitor", reqEdu: "highschool", minAge: 18, pay: 22000, promo: "head_janitor" },
+     { id: "head_janitor", title: "Facilities Manager", reqEdu: "highschool", minAge: 22, pay: 38000, promo: null },
+     { id: "cashier", title: "Retail Cashier", reqEdu: "none", minAge: 16, pay: 18000, promo: "store_manager" },
+     { id: "store_manager", title: "Store Manager", reqEdu: "highschool", minAge: 21, pay: 45000, promo: null },
+     { id: "nurse", title: "Registered Nurse", reqEdu: "university", minAge: 22, pay: 65000, promo: "head_nurse" },
+     { id: "head_nurse", title: "Head Nurse", reqEdu: "university", minAge: 28, pay: 92000, promo: null },
+     { id: "software_dev", title: "Junior Developer", reqEdu: "university", minAge: 21, pay: 75000, promo: "senior_dev" },
+     { id: "senior_dev", title: "Senior Software Engineer", reqEdu: "university", minAge: 26, pay: 130000, promo: "tech_lead" },
+     { id: "tech_lead", title: "Chief Technology Officer", reqEdu: "university", minAge: 32, pay: 240000, promo: null },
+     { id: "lawyer", title: "Associate Attorney", reqEdu: "university", minAge: 25, pay: 95000, promo: "partner_lawyer" },
+     { id: "partner_lawyer", title: "Law Firm Partner", reqEdu: "university", minAge: 33, pay: 280000, promo: null },
+     { id: "doctor", title: "Physician", reqEdu: "university", minAge: 27, pay: 180000, promo: "chief_surgeon" },
+     { id: "chief_surgeon", title: "Chief of Surgery", reqEdu: "university", minAge: 38, pay: 350000, promo: null }
+   ];
+
+
+   const REAL_ESTATE_CATALOG = [
+     { id: "studio", name: "Studio Apartment", cost: 120000, maintenance: 1200 },
+     { id: "suburban", name: "Suburban House", cost: 350000, maintenance: 3500 },
+     { id: "condo", name: "Luxury High-Rise Condo", cost: 850000, maintenance: 8000 },
+     { id: "mansion", name: "Sprawling Estate Mansion", cost: 3200000, maintenance: 25000 }
+   ];
+
+
+   const VEHICLE_CATALOG = [
+     { id: "used_sedan", name: "Used Economy Sedan", cost: 6000, maintenance: 400 },
+     { id: "new_sedan", name: "Brand New Electric Car", cost: 42000, maintenance: 800 },
+     { id: "sports_car", name: "Italian Sports Car", cost: 180000, maintenance: 3000 },
+     { id: "yacht", name: "Luxury Speedboat", cost: 500000, maintenance: 12000 }
+   ];
+
+
+   // GAME STATE
+   let state = {
+     name: "",
+     gender: "Male",
+     age: 0,
+     money: 0,
+     country: "",
+     city: "",
+     stats: {
+       happiness: 50,
+       health: 50,
+       smarts: 50,
+       looks: 50
+     },
+     education: "None", // "High School", "University", "Trade School"
+     educationProgress: 0,
+     job: null,
+     relationships: [],
+     properties: [],
+     vehicles: [],
+     crimeRecord: 0,
+     alive: true,
+     logs: []
+   };
+
+
+   // UTILITY FUNCTIONS
+   function randChoice(arr) {
+     return arr[Math.floor(Math.random() * arr.length)];
+   }
+   function randInt(min, max) {
+     return Math.floor(Math.random() * (max - min + 1)) + min;
+   }
+   function clamp(val, min = 0, max = 100) {
+     return Math.max(min, Math.min(max, val));
+   }
+   function formatMoney(amount) {
+     return "$" + amount.toLocaleString();
+   }
+
+
+   // INITIALIZATION
+   function startNewLife() {
+     playSFX('click');
+     document.getElementById('deathModal').classList.add('hidden');
+
+
+     const isMale = Math.random() > 0.5;
+     const gender = isMale ? "Male" : "Female";
+     const firstName = isMale ? randChoice(FIRST_NAMES_MALE) : randChoice(FIRST_NAMES_FEMALE);
+     const lastName = randChoice(LAST_NAMES);
+     const countryObj = randChoice(COUNTRIES);
+     const city = randChoice(countryObj.cities);
+
+
+     state = {
+       name: `${firstName} ${lastName}`,
+       gender: gender,
+       age: 0,
+       money: 0,
+       country: countryObj.name,
+       city: city,
+       stats: {
+         happiness: randInt(40, 95),
+         health: randInt(60, 100),
+         smarts: randInt(30, 95),
+         looks: randInt(20, 95)
+       },
+       education: "None",
+       educationProgress: 0,
+       job: null,
+       relationships: [],
+       properties: [],
+       vehicles: [],
+       crimeRecord: 0,
+       alive: true,
+       logs: []
+     };
+
+
+     // Generate Parents
+     const fatherName = `${randChoice(FIRST_NAMES_MALE)} ${lastName}`;
+     const motherName = `${randChoice(FIRST_NAMES_FEMALE)} ${randChoice(LAST_NAMES)}`;
+     state.relationships.push({
+       id: "father",
+       name: fatherName,
+       type: "Father",
+       age: randInt(20, 40),
+       relationship: randInt(60, 100)
+     });
+     state.relationships.push({
+       id: "mother",
+       name: motherName,
+       type: "Mother",
+       age: randInt(20, 38),
+       relationship: randInt(60, 100)
+     });
+
+
+     addLog(`I was born in ${city}, ${countryObj.name}.`, "birth");
+     addLog(`My father is ${fatherName} and my mother is ${motherName}.`, "family");
+
+
+     renderAll();
+     switchTab('log');
+   }
+
+
+   // LOGGING SYSTEM
+   function addLog(text, category = "normal") {
+     state.logs.unshift({ age: state.age, text, category });
+   }
+
+
+   // RENDER FUNCTIONS
+   function renderAll() {
+     // Header
+     document.getElementById('charName').textContent = state.name;
+     document.getElementById('genderIcon').textContent = state.gender === 'Male' ? '👨' : '👩';
+    
+     let jobStr = "Unemployed";
+     if (state.age < 6) jobStr = "Infant";
+     else if (state.age < 18 && state.education === "None") jobStr = "Student";
+     else if (state.educationProgress > 0) jobStr = `Studying (${state.education})`;
+     else if (state.job) jobStr = state.job.title;
+
+
+     document.getElementById('charSubtitle').textContent = `Age ${state.age} • ${jobStr} • ${state.city}, ${state.country}`;
+     document.getElementById('charMoney').textContent = formatMoney(state.money);
+
+
+     // Stats
+     updateStatUI('Happiness', state.stats.happiness, 'amber');
+     updateStatUI('Health', state.stats.health, 'emerald');
+     updateStatUI('Smarts', state.stats.smarts, 'blue');
+     updateStatUI('Looks', state.stats.looks, 'rose');
+
+
+     // Age log
+     document.getElementById('logCounter').textContent = `Year ${state.age}`;
+     const logContainer = document.getElementById('logContainer');
+     logContainer.innerHTML = state.logs.map(l => `
+       <div class="p-2.5 rounded-xl bg-slate-800/60 border border-slate-800 flex items-start space-x-2">
+         <span class="text-xs px-2 py-0.5 rounded bg-slate-900 text-emerald-400 font-bold border border-slate-700 shrink-0">Age ${l.age}</span>
+         <span class="text-slate-300">${l.text}</span>
+       </div>
+     `).join('');
+
+
+     renderRelationships();
+     renderOccupation();
+     renderActivities();
+     renderAssets();
+     renderEmigration();
+   }
+
+
+   function updateStatUI(statName, value, color) {
+     document.getElementById(`statVal${statName}`).textContent = `${Math.round(value)}%`;
+     document.getElementById(`statBar${statName}`).style.width = `${Math.round(value)}%`;
+   }
+
+
+   function switchTab(tabId) {
+     playSFX('click');
+     document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+     document.querySelectorAll('.tab-btn').forEach(el => {
+       el.classList.remove('bg-slate-800', 'text-emerald-400');
+       el.classList.add('text-slate-400');
+     });
+
+
+     const tabMap = {
+       'log': ['tabLog', 'tabBtnLog'],
+       'relationships': ['tabRelationships', 'tabBtnRelationships'],
+       'occupation': ['tabOccupation', 'tabBtnOccupation'],
+       'activities': ['tabActivities', 'tabBtnActivities'],
+       'assets': ['tabAssets', 'tabBtnAssets'],
+       'emigrate': ['tabEmigrate', 'tabBtnEmigrate']
+     };
+
+
+     if (tabMap[tabId]) {
+       document.getElementById(tabMap[tabId][0]).classList.remove('hidden');
+       const btn = document.getElementById(tabMap[tabId][1]);
+       btn.classList.add('bg-slate-800', 'text-emerald-400');
+       btn.classList.remove('text-slate-400');
+     }
+   }
+
+
+   // RELATIONSHIPS RENDER & ACTIONS
+   function renderRelationships() {
+     const container = document.getElementById('relationshipsList');
+     if (state.relationships.length === 0) {
+       container.innerHTML = `<p class="text-slate-500 text-sm">No active relationships.</p>`;
+       return;
+     }
+
+
+     container.innerHTML = state.relationships.map((rel, index) => `
+       <div class="p-3 bg-slate-800/50 border border-slate-800 rounded-xl flex flex-col gap-2">
+         <div class="flex justify-between items-center">
+           <div>
+             <span class="font-bold text-slate-200 text-sm">${rel.name}</span>
+             <span class="text-xs text-slate-400 ml-2">(${rel.type}, Age ${rel.age})</span>
+           </div>
+           <span class="text-xs text-emerald-400 font-semibold">${rel.relationship}% Rel</span>
+         </div>
+         <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+           <div class="h-full bg-emerald-400" style="width: ${rel.relationship}%"></div>
+         </div>
+         <div class="flex gap-2 text-xs mt-1">
+           <button onclick="interactRel(${index}, 'spend')" class="flex-1 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg transition">Spend Time</button>
+           <button onclick="interactRel(${index}, 'compliment')" class="flex-1 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg transition">Compliment</button>
+           <button onclick="interactRel(${index}, 'insult')" class="flex-1 py-1.5 bg-slate-700 hover:bg-slate-600 text-rose-300 rounded-lg transition">Insult</button>
+         </div>
+       </div>
+     `).join('');
+   }
+
+
+   function interactRel(index, action) {
+     const rel = state.relationships[index];
+     if (!rel) return;
+
+
+     if (action === 'spend') {
+       const boost = randInt(5, 15);
+       rel.relationship = clamp(rel.relationship + boost);
+       state.stats.happiness = clamp(state.stats.happiness + randInt(2, 6));
+       addLog(`Spent quality time with your ${rel.type.toLowerCase()}, ${rel.name}.`);
+       playSFX('click');
+     } else if (action === 'compliment') {
+       const boost = randInt(8, 18);
+       rel.relationship = clamp(rel.relationship + boost);
+       addLog(`You complimented ${rel.name}. They appreciated it!`);
+       playSFX('click');
+     } else if (action === 'insult') {
+       const drop = randInt(15, 30);
+       rel.relationship = clamp(rel.relationship - drop);
+       state.stats.happiness = clamp(state.stats.happiness - 5);
+       addLog(`You insulted ${rel.name}. They were deeply offended.`, "bad");
+       playSFX('bad');
+     }
+     renderAll();
+   }
+
+
+   // OCCUPATION & EDUCATION
+   function renderOccupation() {
+     const container = document.getElementById('occupationContent');
+     let html = '';
+
+
+     // Current Education Status
+     html += `
+       <div class="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-2">
+         <h3 class="font-bold text-slate-200 text-sm">Education Status</h3>
+         <p class="text-xs text-slate-400">Highest Level Completed: <span class="text-emerald-400 font-semibold">${state.education}</span></p>
+     `;
+
+
+     if (state.educationProgress > 0) {
+       html += `
+         <div class="text-xs text-blue-400">Currently enrolled in higher education (${state.educationProgress}/4 years completed)</div>
+       `;
+     } else if (state.age >= 18 && state.education !== "University") {
+       html += `
+         <button onclick="enrollUniversity()" class="mt-2 w-full py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-lg transition">
+           Enroll in University ($10,000/yr tuition or loan)
+         </button>
+       `;
+     }
+     html += `</div>`;
+
+
+     // Current Job Status
+     html += `
+       <div class="p-4 bg-slate-800/40 border border-slate-800 rounded-xl space-y-2">
+         <h3 class="font-bold text-slate-200 text-sm">Current Job</h3>
+     `;
+     if (state.job) {
+       html += `
+         <div class="flex justify-between items-center text-sm">
+           <div>
+             <div class="font-bold text-emerald-400">${state.job.title}</div>
+             <div class="text-xs text-slate-400">Salary: ${formatMoney(state.job.pay)}/yr</div>
+           </div>
+           <button onclick="quitJob()" class="px-3 py-1.5 bg-rose-600/30 hover:bg-rose-600 text-rose-300 text-xs font-bold rounded-lg border border-rose-500/30 transition">
+             Quit
+           </button>
+         </div>
+       `;
+     } else {
+       html += `<p class="text-xs text-slate-500">Currently Unemployed.</p>`;
+     }
+     html += `</div>`;
+
+
+     // Available Jobs Listing
+     html += `<h3 class="font-bold text-slate-200 text-sm mt-4">Job Listings</h3><div class="grid grid-cols-1 gap-2">`;
+    
+     const available = JOB_CATALOG.filter(j => state.age >= j.minAge);
+     available.forEach(job => {
+       const canApply = (job.reqEdu === "none") ||
+                        (job.reqEdu === "highschool" && (state.education === "High School" || state.education === "University")) ||
+                        (job.reqEdu === "university" && state.education === "University");
+
+
+       html += `
+         <div class="p-3 bg-slate-800/30 border border-slate-800 rounded-xl flex justify-between items-center text-xs">
+           <div>
+             <div class="font-bold text-slate-200">${job.title}</div>
+             <div class="text-slate-400">Salary: ${formatMoney(job.pay)} • Req: ${job.reqEdu}</div>
+           </div>
+           <button onclick="applyJob('${job.id}')" ${!canApply || state.job?.id === job.id ? 'disabled class="px-3 py-1.5 bg-slate-800 text-slate-600 rounded-lg cursor-not-allowed"' : 'class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded-lg transition"'}>
+             ${state.job?.id === job.id ? 'Employed' : 'Apply'}
+           </button>
+         </div>
+       `;
+     });
+     html += `</div>`;
+
+
+     container.innerHTML = html;
+   }
+
+
+   function enrollUniversity() {
+     if (state.money < 10000) {
+       addLog("Took out a student loan to enroll in University.");
+     } else {
+       state.money -= 10000;
+       addLog("Paid tuition and enrolled in University.");
+     }
+     state.educationProgress = 1;
+     renderAll();
+   }
+
+
+   function applyJob(jobId) {
+     const job = JOB_CATALOG.find(j => j.id === jobId);
+     if (!job) return;
+
+
+     // Application chance based on smarts
+     const passChance = state.stats.smarts + randInt(-10, 20);
+     if (passChance > 45) {
+       state.job = job;
+       addLog(`Applied and got hired as a ${job.title} earning ${formatMoney(job.pay)}/year!`);
+       playSFX('money');
+     } else {
+       addLog(`Applied for ${job.title} but were rejected during the interview.`, "bad");
+       playSFX('bad');
+     }
+     renderAll();
+   }
+
+
+   function quitJob() {
+     if (state.job) {
+       addLog(`Resigned from your position as ${state.job.title}.`);
+       state.job = null;
+       playSFX('click');
+       renderAll();
+     }
+   }
+
+
+   // ACTIVITIES
+   function renderActivities() {
+     const container = document.getElementById('activitiesList');
+     const acts = [
+       { title: "Gym Workout", desc: "+Health & +Looks", cost: 50, fn: actGym },
+       { title: "Read Books", desc: "+Smarts", cost: 0, fn: actRead },
+       { title: "Meditate", desc: "+Happiness & +Health", cost: 0, fn: actMeditate },
+       { title: "Plastic Surgery", desc: "++Looks (Risk of failure)", cost: 5000, fn: actSurgery },
+       { title: "Go to Doctor", desc: "+Health checkup", cost: 200, fn: actDoctor },
+       { title: "Shoplift", desc: "Steal small items (+Cash / Risk Jail)", cost: 0, fn: actCrimeShoplift },
+       { title: "Steal Car", desc: "Grand Theft Auto (+Cash / Risk Jail)", cost: 0, fn: actCrimeCar }
+     ];
+
+
+     container.innerHTML = acts.map((a, i) => `
+       <div class="p-3 bg-slate-800/40 border border-slate-800 rounded-xl flex flex-col justify-between space-y-2">
+         <div>
+           <div class="font-bold text-slate-200 text-sm">${a.title}</div>
+           <div class="text-xs text-slate-400">${a.desc}</div>
+           ${a.cost > 0 ? `<div class="text-xs text-amber-400 font-semibold mt-0.5">Cost: ${formatMoney(a.cost)}</div>` : ''}
+         </div>
+         <button onclick="runActivity(${i})" class="w-full py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold rounded-lg transition">
+           Perform
+         </button>
+       </div>
+     `).join('');
+   }
+
+
+   const activityFns = [actGym, actRead, actMeditate, actSurgery, actDoctor, actCrimeShoplift, actCrimeCar];
+   function runActivity(idx) {
+     activityFns[idx]();
+   }
+
+
+   function actGym() {
+     if (state.money < 50) { addLog("You cannot afford a gym membership.", "bad"); return; }
+     state.money -= 50;
+     state.stats.health = clamp(state.stats.health + randInt(3, 8));
+     state.stats.looks = clamp(state.stats.looks + randInt(2, 5));
+     addLog("Worked out hard at the local gym.");
+     playSFX('click');
+     renderAll();
+   }
+
+
+   function actRead() {
+     state.stats.smarts = clamp(state.stats.smarts + randInt(3, 7));
+     addLog("Read an insightful non-fiction book.");
+     playSFX('click');
+     renderAll();
+   }
+
+
+   function actMeditate() {
+     state.stats.happiness = clamp(state.stats.happiness + randInt(4, 8));
+     state.stats.health = clamp(state.stats.health + randInt(1, 4));
+     addLog("Spent time meditating and clearing your mind.");
+     playSFX('click');
+     renderAll();
+   }
+
+
+   function actSurgery() {
+     if (state.money < 5000) { addLog("You cannot afford plastic surgery.", "bad"); return; }
+     state.money -= 5000;
+     if (Math.random() > 0.25) {
+       state.stats.looks = clamp(state.stats.looks + randInt(15, 30));
+       addLog("Plastic surgery was a massive success!");
+       playSFX('click');
+     } else {
+       state.stats.looks = clamp(state.stats.looks - 20);
+       state.stats.health = clamp(state.stats.health - 15);
+       addLog("Plastic surgery botched horribly!", "bad");
+       playSFX('bad');
+     }
+     renderAll();
+   }
+
+
+   function actDoctor() {
+     if (state.money < 200) { addLog("You cannot afford a doctor visit.", "bad"); return; }
+     state.money -= 200;
+     state.stats.health = clamp(state.stats.health + randInt(8, 18));
+     addLog("Visited the physician for a full medical checkup.");
+     playSFX('click');
+     renderAll();
+   }
+
+
+   function actCrimeShoplift() {
+     if (Math.random() > 0.35) {
+       const loot = randInt(100, 600);
+       state.money += loot;
+       addLog(`Successfully shoplifted electronics and sold them for ${formatMoney(loot)}!`);
+       playSFX('money');
+     } else {
+       state.crimeRecord++;
+       state.stats.happiness = clamp(state.stats.happiness - 15);
+       addLog("Caught shoplifting by store security! Given a heavy fine and criminal record.", "bad");
+       state.money = Math.max(0, state.money - 500);
+       playSFX('bad');
+     }
+     renderAll();
+   }
+
+
+   function actCrimeCar() {
+     if (Math.random() > 0.55) {
+       const loot = randInt(2500, 8000);
+       state.money += loot;
+       addLog(`Hotwired a luxury vehicle and sold it to a chop shop for ${formatMoney(loot)}!`);
+       playSFX('money');
+     } else {
+       triggerModal(
+         "Arrested by Police!",
+         "Police caught you red-handed attempting grand theft auto. You are facing 2 years in prison.",
+         "🚔",
+         [
+           { text: "Serve Prison Time (-2 Years)", cb: () => {
+             state.age += 2;
+             state.stats.happiness = clamp(state.stats.happiness - 30);
+             state.stats.health = clamp(state.stats.health - 20);
+             addLog("Served 2 years in state prison for grand theft auto.", "bad");
+             renderAll();
+           }},
+           { text: "Hire High-End Defense Lawyer ($10,000)", cb: () => {
+             if (state.money >= 10000) {
+               state.money -= 10000;
+               addLog("Your lawyer managed to get all charges dismissed!");
+             } else {
+               addLog("Couldn't afford the lawyer! Sent to prison anyway.", "bad");
+               state.age += 2;
+             }
+             renderAll();
+           }}
+         ]
+       );
+     }
+   }
+
+
+   // ASSETS
+   function renderAssets() {
+     const container = document.getElementById('assetsContent');
+     let html = '';
+
+
+     // Owned
+     html += `<div class="p-3 bg-slate-800/40 border border-slate-800 rounded-xl space-y-2"><h3 class="font-bold text-slate-200 text-sm">Your Owned Assets</h3>`;
+     if (state.properties.length === 0 && state.vehicles.length === 0) {
+       html += `<p class="text-xs text-slate-500">You do not own any real estate or vehicles.</p>`;
+     } else {
+       state.properties.forEach((p, i) => {
+         html += `
+           <div class="flex justify-between items-center text-xs bg-slate-900/60 p-2 rounded-lg border border-slate-800">
+             <span>🏠 ${p.name} (Val: ${formatMoney(p.cost)})</span>
+             <button onclick="sellProperty(${i})" class="px-2 py-1 bg-amber-600/30 text-amber-300 hover:bg-amber-600 font-bold rounded">Sell</button>
+           </div>
+         `;
+       });
+       state.vehicles.forEach((v, i) => {
+         html += `
+           <div class="flex justify-between items-center text-xs bg-slate-900/60 p-2 rounded-lg border border-slate-800">
+             <span>🚗 ${v.name} (Val: ${formatMoney(v.cost)})</span>
+             <button onclick="sellVehicle(${i})" class="px-2 py-1 bg-amber-600/30 text-amber-300 hover:bg-amber-600 font-bold rounded">Sell</button>
+           </div>
+         `;
+       });
+     }
+     html += `</div>`;
+
+
+     // Real Estate Marketplace
+     html += `<h3 class="font-bold text-slate-200 text-sm mt-4">Real Estate Market</h3><div class="grid grid-cols-1 gap-2">`;
+     REAL_ESTATE_CATALOG.forEach(p => {
+       html += `
+         <div class="p-3 bg-slate-800/30 border border-slate-800 rounded-xl flex justify-between items-center text-xs">
+           <div>
+             <div class="font-bold text-slate-200">${p.name}</div>
+             <div class="text-slate-400">Cost: ${formatMoney(p.cost)} • Maint: ${formatMoney(p.maintenance)}/yr</div>
+           </div>
+           <button onclick="buyProperty('${p.id}')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded-lg transition">Buy</button>
+         </div>
+       `;
+     });
+     html += `</div>`;
+
+
+     // Vehicles Marketplace
+     html += `<h3 class="font-bold text-slate-200 text-sm mt-4">Vehicle Dealership</h3><div class="grid grid-cols-1 gap-2">`;
+     VEHICLE_CATALOG.forEach(v => {
+       html += `
+         <div class="p-3 bg-slate-800/30 border border-slate-800 rounded-xl flex justify-between items-center text-xs">
+           <div>
+             <div class="font-bold text-slate-200">${v.name}</div>
+             <div class="text-slate-400">Cost: ${formatMoney(v.cost)} • Maint: ${formatMoney(v.maintenance)}/yr</div>
+           </div>
+           <button onclick="buyVehicle('${v.id}')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold rounded-lg transition">Buy</button>
+         </div>
+       `;
+     });
+     html += `</div>`;
+
+
+     container.innerHTML = html;
+   }
+
+
+   function buyProperty(id) {
+     const p = REAL_ESTATE_CATALOG.find(x => x.id === id);
+     if (!p) return;
+     if (state.money < p.cost) { addLog(`You cannot afford ${p.name}.`, "bad"); return; }
+     state.money -= p.cost;
+     state.properties.push({ ...p });
+     addLog(`Purchased real estate: ${p.name} for ${formatMoney(p.cost)}!`);
+     playSFX('money');
+     renderAll();
+   }
+
+
+   function sellProperty(idx) {
+     const p = state.properties[idx];
+     if (!p) return;
+     const resVal = Math.round(p.cost * 0.9);
+     state.money += resVal;
+     state.properties.splice(idx, 1);
+     addLog(`Sold real estate ${p.name} for ${formatMoney(resVal)}.`);
+     playSFX('money');
+     renderAll();
+   }
+
+
+   function buyVehicle(id) {
+     const v = VEHICLE_CATALOG.find(x => x.id === id);
+     if (!v) return;
+     if (state.money < v.cost) { addLog(`You cannot afford ${v.name}.`, "bad"); return; }
+     state.money -= v.cost;
+     state.vehicles.push({ ...v });
+     addLog(`Purchased vehicle: ${v.name} for ${formatMoney(v.cost)}!`);
+     playSFX('money');
+     renderAll();
+   }
+
+
+   function sellVehicle(idx) {
+     const v = state.vehicles[idx];
+     if (!v) return;
+     const resVal = Math.round(v.cost * 0.7);
+     state.money += resVal;
+     state.vehicles.splice(idx, 1);
+     addLog(`Sold vehicle ${v.name} for ${formatMoney(resVal)}.`);
+     playSFX('money');
+     renderAll();
+   }
+
+
+   // EMIGRATION
+   function renderEmigration() {
+     const container = document.getElementById('emigrateContent');
+     const otherCountries = COUNTRIES.filter(c => c.name !== state.country);
+
+
+     container.innerHTML = otherCountries.map(c => `
+       <div class="p-3 bg-slate-800/40 border border-slate-800 rounded-xl flex justify-between items-center text-xs">
+         <div>
+           <div class="font-bold text-slate-200">${c.name}</div>
+           <div class="text-slate-400">Flight & Relocation Fee: $5,000</div>
+         </div>
+         <button onclick="emigrateTo('${c.name}')" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-slate-950 font-bold rounded-lg transition">
+           Emigrate
+         </button>
+       </div>
+     `).join('');
+   }
+
+
+   function emigrateTo(countryName) {
+     if (state.money < 5000) { addLog("You cannot afford the $5,000 emigration fee.", "bad"); return; }
+     const countryObj = COUNTRIES.find(c => c.name === countryName);
+     if (!countryObj) return;
+
+
+     state.money -= 5000;
+     state.country = countryObj.name;
+     state.city = randChoice(countryObj.cities);
+     addLog(`Emigrated successfully to ${state.city}, ${state.country}!`);
+     playSFX('click');
+     renderAll();
+   }
+
+
+   // MODAL DIALOG CONTROLLER
+   function triggerModal(title, description, icon, choices) {
+     document.getElementById('modalTitle').textContent = title;
+     document.getElementById('modalDescription').textContent = description;
+     document.getElementById('modalIcon').textContent = icon || "❓";
+
+
+     const choiceContainer = document.getElementById('modalChoices');
+     choiceContainer.innerHTML = choices.map((c, idx) => `
+       <button onclick="handleChoice(${idx})" class="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 text-sm font-semibold rounded-xl border border-slate-700 text-left transition flex items-center justify-between">
+         <span>${c.text}</span>
+         <span class="text-slate-400">➔</span>
+       </button>
+     `).join('');
+
+
+     window.currentModalChoices = choices;
+     document.getElementById('eventModal').classList.remove('hidden');
+   }
+
+
+   function handleChoice(idx) {
+     document.getElementById('eventModal').classList.add('hidden');
+     if (window.currentModalChoices && window.currentModalChoices[idx]) {
+       window.currentModalChoices[idx].cb();
+     }
+   }
+
+
+   // AGE UP CORE LOOP
+   function ageUp() {
+     if (!state.alive) return;
+     playSFX('age');
+
+
+     state.age++;
+
+
+     // Education progressions
+     if (state.age === 6) {
+       state.education = "Primary School";
+       addLog("Started attending Elementary School.");
+     } else if (state.age === 14) {
+       state.education = "High School";
+       addLog("Started High School.");
+     } else if (state.age === 18 && state.education === "High School") {
+       addLog("Graduated High School!");
+     }
+
+
+     if (state.educationProgress > 0) {
+       state.educationProgress++;
+       if (state.educationProgress > 4) {
+         state.education = "University";
+         state.educationProgress = 0;
+         addLog("Graduated from University with a Bachelor's Degree!");
+       }
+     }
+
+
+     // Income & Expenses
+     if (state.job) {
+       state.money += state.job.pay;
+       addLog(`Earned annual salary of ${formatMoney(state.job.pay)} from ${state.job.title}.`);
+
+
+       // Random promotion chance
+       if (state.job.promo && Math.random() < 0.15) {
+         const nextJob = JOB_CATALOG.find(j => j.id === state.job.promo);
+         if (nextJob) {
+           state.job = nextJob;
+           addLog(`PROMOTION! Promoted to ${nextJob.title} with salary ${formatMoney(nextJob.pay)}!`, "good");
+           playSFX('money');
+         }
+       }
+     }
+
+
+     // Asset maintenance costs
+     let assetMaint = 0;
+     state.properties.forEach(p => assetMaint += p.maintenance);
+     state.vehicles.forEach(v => assetMaint += v.maintenance);
+     if (assetMaint > 0) {
+       state.money = Math.max(0, state.money - assetMaint);
+       addLog(`Paid ${formatMoney(assetMaint)} in asset maintenance and taxes.`);
+     }
+
+
+     // Aging relationships
+     state.relationships.forEach(rel => {
+       rel.age++;
+       rel.relationship = clamp(rel.relationship + randInt(-3, 3));
+     });
+
+
+     // Natural stat decay / adjustments
+     state.stats.health = clamp(state.stats.health + (state.age > 60 ? randInt(-6, 2) : randInt(-2, 3)));
+
+
+     // Check Death Conditions
+     if (state.stats.health <= 0 || (state.age > 80 && Math.random() < (state.age - 70) * 0.03)) {
+       triggerDeath("Old Age / Natural Causes");
+       return;
+     }
+
+
+     // Trigger Random Annual Events
+     triggerRandomAnnualEvent();
+
+
+     renderAll();
+   }
+
+
+   // RANDOM EVENT GENERATOR
+   function triggerRandomAnnualEvent() {
+     const roll = Math.random();
+
+
+     if (state.age === 10) {
+       triggerModal(
+         "School Bully",
+         "A bully at school is stealing your lunch money and making fun of you.",
+         "🏫",
+         [
+           { text: "Stand up and fight back", cb: () => {
+             if (Math.random() > 0.4) {
+               state.stats.happiness = clamp(state.stats.happiness + 15);
+               addLog("Fought the bully and won! Respect gained.");
+             } else {
+               state.stats.health = clamp(state.stats.health - 15);
+               addLog("Fought the bully but got beat up.", "bad");
+             }
+             renderAll();
+           }},
+           { text: "Report to the principal", cb: () => {
+             addLog("Reported the bully. The principal handled it.");
+             renderAll();
+           }},
+           { text: "Ignore them", cb: () => {
+             state.stats.happiness = clamp(state.stats.happiness - 10);
+             addLog("Ignored the bully, but it lowered your happiness.", "bad");
+             renderAll();
+           }}
+         ]
+       );
+     } else if (state.age === 16) {
+       triggerModal(
+         "First Car Offer",
+         "Your parents offer to help pay for a used starter car.",
+         "🚗",
+         [
+           { text: "Accept gratefully (+Happiness)", cb: () => {
+             state.vehicles.push({ id: "starter", name: "Parents Starter Car", cost: 3000, maintenance: 200 });
+             state.stats.happiness = clamp(state.stats.happiness + 20);
+             addLog("Received your first car from your parents!");
+             renderAll();
+           }},
+           { text: "Decline the offer", cb: () => {
+             addLog("Politely declined your parents' offer.");
+             renderAll();
+           }}
+         ]
+       );
+     } else if (roll < 0.12 && state.age >= 18) {
+       const win = randInt(1000, 50000);
+       triggerModal(
+         "Lottery Scratch Ticket!",
+         `You bought a $10 lottery scratcher and won ${formatMoney(win)}!`,
+         "🎰",
+         [
+           { text: "Claim Winnings!", cb: () => {
+             state.money += win;
+             state.stats.happiness = clamp(state.stats.happiness + 25);
+             addLog(`Won ${formatMoney(win)} playing the lottery!`);
+             playSFX('money');
+             renderAll();
+           }}
+         ]
+       );
+     } else if (roll < 0.22 && state.age >= 20 && !state.relationships.some(r => r.type === "Partner")) {
+       const partnerName = `${randChoice(FIRST_NAMES_FEMALE)} ${randChoice(LAST_NAMES)}`;
+       triggerModal(
+         "Romantic Interest",
+         `You met ${partnerName} at a social gathering. They are interested in going on a date!`,
+         "❤️",
+         [
+           { text: "Start Dating", cb: () => {
+             state.relationships.push({
+               id: "partner",
+               name: partnerName,
+               type: "Partner",
+               age: state.age + randInt(-2, 2),
+               relationship: randInt(70, 95)
+             });
+             state.stats.happiness = clamp(state.stats.happiness + 20);
+             addLog(`Started dating ${partnerName}!`);
+             renderAll();
+           }},
+           { text: "Pass", cb: () => {
+             addLog("Decided to remain single.");
+             renderAll();
+           }}
+         ]
+       );
+     } else if (roll < 0.32 && state.age > 30) {
+       triggerModal(
+         "Illness Diagnosis",
+         "You feel unwell and doctor tests reveal you have flu complications.",
+         "🏥",
+         [
+           { text: "Pay for Premium Treatment ($1,500)", cb: () => {
+             state.money = Math.max(0, state.money - 1500);
+             state.stats.health = clamp(state.stats.health + 10);
+             addLog("Recovered quickly thanks to premium medical treatment.");
+             renderAll();
+           }},
+           { text: "Rest at Home", cb: () => {
+             state.stats.health = clamp(state.stats.health - 15);
+             addLog("Rested at home, but the illness took a toll on your health.", "bad");
+             renderAll();
+           }}
+         ]
+       );
+     }
+   }
+
+
+   // DEATH & REPLAY SUMMARY
+   function triggerDeath(reason) {
+     state.alive = false;
+     playSFX('bad');
+
+
+     // Calculate Net Worth
+     let netWorth = state.money;
+     state.properties.forEach(p => netWorth += p.cost);
+     state.vehicles.forEach(v => netWorth += v.cost);
+
+
+     // Determine Ribbon
+     let ribbon = "Unremarkable";
+     if (netWorth >= 1000000) ribbon = "Loaded 💰";
+     else if (state.age >= 100) ribbon = "Centenarian 💯";
+     else if (state.crimeRecord > 3) ribbon = "Scandalous 🚔";
+     else if (state.stats.happiness > 85) ribbon = "Hero 😄";
+
+
+     document.getElementById('deathTitle').textContent = `${state.name} Died`;
+     document.getElementById('deathReason').textContent = `Died at age ${state.age} due to ${reason}.`;
+     document.getElementById('deathAge').textContent = state.age;
+     document.getElementById('deathNetWorth').textContent = formatMoney(netWorth);
+     document.getElementById('deathCareer').textContent = state.job ? state.job.title : "Unemployed";
+     document.getElementById('deathRibbon').textContent = ribbon;
+
+
+     document.getElementById('deathModal').classList.remove('hidden');
+   }
+
+
+   // INITIAL LAUNCH
+   window.onload = function() {
+     startNewLife();
+   };
+ </script>
+</body>
+</html>
+
