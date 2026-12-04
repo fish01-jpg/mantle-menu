@@ -9,4 +9,24 @@
     "addedAt": "2026-12-02T17:22:00.952Z",
     "path": "games/Mincraft Parkour.html"
   }
+  {
+    "title": "Bee Swarm Simulator",
+    "slug": "bee swarm",
+    "section": "normal",
+    "collab": "squid",
+    "description": "BEES",
+    "addedBy": "Sebass",
+    "addedAt": "2026-12-02T17:22:00.952Z",
+    "path": "games/Bee Swarm Simulater.html"
+  }
+  {
+    "title": "Karlson 3d",
+    "slug": "Karlson",
+    "section": "normal",
+    "collab": "squid",
+    "description": "",
+    "addedBy": "Sebass",
+    "addedAt": "2026-12-02T17:22:00.952Z",
+    "path": "games/Karlson 3D.html"
+  }
 ]
