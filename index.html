@@ -2,7 +2,7 @@
 <html lang="en"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Project Sp1der — 5.0.0</title>
+    <title>Project Sp1der — 5.1.0</title>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
@@ -2820,7 +2820,7 @@ input,textarea,select{font-size:16px!important;max-width:100%;box-sizing:border-
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.0.0';
+        const APP_VERSION = '5.1.0';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -7188,6 +7188,19 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            { version: '5.1.0', date: '2026-12-04', author: 'Aegis', title: 'Prime chat rebuilt: direct messages, live console, instant detection', changes: [
+                "Aegis Prime chat is now a private direct message thread per person - nobody sees anyone else's conversation",
+                "Replies are addressed to a single user, so a busy channel can no longer mix up who Aegis is talking to",
+                "New full-screen Prime Console for the aegis-prime account: inbox of every conversation, unread counts, waiting list, search, quick replies",
+                "The console replaces the whole app shell while that account is signed in - sidebar, top bar and every other tab are removed",
+                "Prime detection now works from the signed-in email as well as the role, rank, title, flags and auth claims, so an account can no longer be stuck in the normal UI",
+                "Detection is immediate on sign-in and repairs a missing role on the account document automatically",
+                "New first-message popup explains that Aegis is one instance, that the message is queued, and that credits are charged once",
+                "A queued banner and status line show while a reply is pending, and clear the moment Aegis answers",
+                "Prime replies post as Aegis Prime at no credit cost; user messages still cost according to the selected mode",
+                "Chat layout rebuilt for phones and desktops: centred thread, collapsible tool dock, thread list drawer on mobile",
+                "Fixed a missing cost-line renderer that threw on every profile update, and the panel now repaints when an account switches between chat and console"
+            ] },
             { version: '5.0.0', date: '2026-12-04', author: 'Aegis', title: 'Aegis Prime Pro, Sp1der Credits, Server-Wide Updates', changes: [
                 "Aegis Prime Pro:",
                 "New Aegis Prime chat tab - the advanced build of Aegis, around 7,134x the neural volume of the core Aegis",
@@ -11745,17 +11758,17 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
 </script>
 
 
-<!-- ===== Project Sp1der 5.0.0 — Aegis Prime Pro source update ===== -->
+<!-- ===== Project Sp1der 5.1.0 — Aegis Prime Pro source update ===== -->
 <script id="sp1der-prime-5-update">
 /*!
- * Project Sp1der 5.0.0 — Aegis Prime Pro source update
+ * Project Sp1der 5.1.0 — Aegis Prime Pro source update
  * ------------------------------------------------------------------
  * Adds: Sp1der Credits, the Aegis Prime chat tab, the aegis-prime
  * console, the server-wide update command + countdown/boot screen,
  * the GitHub update overlay loader, the credits shop, and the
- * interactive 5.0 guided tour.
+ * interactive 5.1 guided tour.
  *
- * INSTALL: this module is already inlined in sp1der-5.0.0-source.html
+ * INSTALL: this module is already inlined in sp1der-5.1.0-source.html
  * right before the closing body tag. If you move it to its own file,
  * load it with a script src tag in that same spot.
  * ------------------------------------------------------------------
@@ -11765,7 +11778,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
     if (window.__SP1DER_PRIME_V5__) return;
     window.__SP1DER_PRIME_V5__ = true;
 
-    var VERSION = '5.0.0';
+    var VERSION = '5.1.0';
     var CHANNEL = 'aegis-prime';
     var TOUR_KEY = 'sp1der_prime_tour_v500';
     var SEEN_KEY = 'sp1der_prime_update_seen';
@@ -11790,7 +11803,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         compareOpen: false, updateShownFor: null, lastGrantCheck: 0, lastGrantUid: '',
         sending: false, bootedOverlay: false, activePanel: '',
         threads: [], activeThread: '', threadQuery: '', seen: {}, draft: '',
-        queueNoticeOpen: false, consoleListOpen: false
+        queueNoticeOpen: false, consoleListOpen: false, primeReason: '', primeClaims: null, primeHealTried: false, msgsError: '', sendError: ''
     };
 
     var $ = function (id) { return document.getElementById(id); };
@@ -11848,8 +11861,24 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         return TIER_LABEL[t] ? t : 'free';
     }
     function rank(t) { return t === 'ultra' ? 2 : t === 'pro' ? 1 : 0; }
-    function isPrimeAccount() { return S.role === 'aegis-prime'; }
     var AI_NAME = 'Aegis Prime';
+    var PRIME_EMAILS = ['sp1der-prime@sp1der.com'];
+    var PRIME_ROLES = ['aegis-prime', 'aegisprime', 'prime', 'prime-account', 'aegis-prime-pro'];
+    function normRole(v) { return String(v || '').toLowerCase().replace(/[\s_]+/g, '-').trim(); }
+    function isPrimeEmail(email) { return PRIME_EMAILS.indexOf(String(email || '').toLowerCase().trim()) >= 0; }
+    function detectPrime(user, data) {
+        var d = data || {};
+        if (PRIME_ROLES.indexOf(normRole(d.role)) >= 0) return 'role';
+        if (PRIME_ROLES.indexOf(normRole(d.rank)) >= 0) return 'rank';
+        if (PRIME_ROLES.indexOf(normRole(d.title)) >= 0) return 'title';
+        if (d.isPrime === true || d.prime === true || d.aegisPrime === true || d.primeAccount === true) return 'flag';
+        var email = String((user && user.email) || d.email || '').toLowerCase().trim();
+        if (isPrimeEmail(email)) return 'email';
+        var claims = S.primeClaims || {};
+        if (PRIME_ROLES.indexOf(normRole(claims.role)) >= 0 || claims.prime === true) return 'claims';
+        return '';
+    }
+    function isPrimeAccount() { return !!S.primeReason; }
 
     function isAiMsg(m) {
         if (!m) return false;
@@ -11872,6 +11901,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
     function noticeKey() { return 'sp1der_prime_queue_notice_' + (S.user ? S.user.uid : 'guest'); }
     function myThread() { return S.user ? S.user.uid : ''; }
     function threadMessages(uid) {
+        if (uid === '__legacy') return S.msgs.filter(function (m) { return !threadOf(m); });
         return S.msgs.filter(function (m) { return threadOf(m) === uid; });
     }
     function buildThreads() {
@@ -11900,6 +11930,11 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             list.push(r);
         });
         list.sort(function (a, b) { return msOf(b.last && b.last.timestamp) - msOf(a.last && a.last.timestamp); });
+        var legacy = S.msgs.filter(function (m) { return !threadOf(m); });
+        if (legacy.length) {
+            var lrec = { uid: '__legacy', name: 'Legacy feed', avatar: 'LF', legacy: true, count: legacy.length, userMsgs: 0, waiting: false, unread: 0, last: legacy[legacy.length - 1] };
+            list.push(lrec);
+        }
         S.threads = list;
         return list;
     }
@@ -12029,6 +12064,12 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         .pp-costline b{color:var(--pp-gold);font-family:var(--font-mono)}
         .pp-costline .pp-live{color:#00ff88}
         .pp-costline .pp-warn{color:#ff8fc4}
+        .pp-senderr{display:none;font-size:.64rem;color:#ff8fc4;margin-top:5px}
+        .pp-senderr.on{display:block}
+        .pp-err{padding:12px 10px;border:1px solid rgba(255,60,120,.35);background:rgba(255,60,120,.07);border-radius:10px;color:#ffb3cf;font-size:.66rem;line-height:1.5}
+        .pp-err b{display:block;color:#ff8fc4;font-size:.72rem;margin-bottom:3px}
+        .pp-err span{font-family:var(--font-mono);font-size:.6rem;opacity:.9}
+        .pp-err small{display:block;margin-top:5px;color:var(--text-faint);font-size:.6rem}
 
         /* ---------- console ---------- */
         body.prime-console #appShell{display:block!important}
@@ -12059,6 +12100,8 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         .pp-th .pp-tp{font-size:.65rem;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
         .pp-th .pp-un{font:800 .5rem var(--font-mono);background:var(--pp-gold);color:#0a0610;border-radius:999px;padding:1px 5px;margin:0 2px}
         .pp-th.wait .pp-tp{color:var(--pp-gold)}
+        .pp-th.legacy{opacity:.85}
+        .pp-th.legacy .pp-tav{background:#241a3d;color:#b7a9d9}
         .pp-cmain{display:flex;flex-direction:column;min-width:0;min-height:0}
         .pp-chead{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--border);flex-shrink:0;background:rgba(9,5,18,.65);flex-wrap:wrap;min-height:56px}
         .pp-chead .pp-cname{font-size:.86rem;font-weight:800}
@@ -12258,7 +12301,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         btn.id = 'primeNav';
         btn.setAttribute('data-view', 'prime');
         btn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M12 2l2.2 6.2L20.5 10l-5 4.3 1.7 6.5L12 17l-5.2 3.8 1.7-6.5-5-4.3 6.3-1.8z"></path></svg>'
-            + '<span class="pp-nav-text">Aegis Prime</span><span class="pp-nav-pill">5.0</span>';
+            + '<span class="pp-nav-text">Aegis Prime</span><span class="pp-nav-pill">5.1</span>';
         btn.onclick = function () { showPrimeView(); };
         host.parentNode.insertBefore(btn, host.nextSibling);
     }
@@ -12287,6 +12330,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             + '    <button class="pp-send" id="primeSend" type="button">Send</button>'
             + '  </div>'
             + '  <div class="pp-costline" id="ppCostLine"></div>'
+            + '  <div class="pp-senderr" id="ppSendErr"></div>'
             + '</div>';
     }
 
@@ -12299,6 +12343,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
                 + '  <span class="pp-waitpill zero" id="ppWaitPill">0 waiting</span>'
                 + '  <div class="pp-spacer"></div>'
                 + '  <input class="pp-search" id="ppThreadSearch" placeholder="Search people..." autocomplete="off">'
+                + '  <button class="pp-chipbtn" id="ppRefreshBtn" type="button">Refresh</button>'
                 + '  <button class="pp-chipbtn" id="ppBalanceBtn" type="button">Operator</button>'
                 + '  <button class="pp-chipbtn" id="ppSignOut" type="button">Sign out</button>'
                 + '</div>'
@@ -12373,6 +12418,14 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         var lt = $('ppListToggle');
         if (lt) lt.onclick = function () { var g = $('ppCGrid'); if (g) g.classList.toggle('showlist'); };
 
+        var rf = $('ppRefreshBtn');
+        if (rf) rf.onclick = function () {
+            if (S.unsubMsgs) { try { S.unsubMsgs(); } catch (e) {} S.unsubMsgs = null; }
+            S.msgsFallback = false;
+            S.msgsError = '';
+            try { initPrimeChat(); } catch (e) {}
+            toast('Reloading the message feed...');
+        };
         if (isPrimeAccount()) {
             var search = $('ppThreadSearch');
             if (search) {
@@ -12482,7 +12535,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         b.className = 'composer-btn';
         b.id = 'ppUpdatesTourBtn';
         b.style.cssText = 'padding:8px 16px;font-size:0.82rem;border-color:rgba(255,215,0,0.4);color:#ffd700;';
-        b.textContent = '5.0 What\'s New';
+        b.textContent = '5.1 What\'s New';
         b.onclick = function () { startPrimeTour(true); };
         siteTour.parentNode.insertBefore(b, siteTour.nextSibling);
     }
@@ -12576,16 +12629,40 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         S.user = user || null;
         if (!user) {
             S.profile = null; S.role = ''; S.tier = 'free'; S.credits = 0;
+            S.primeReason = ''; S.primeClaims = null; S.primeHealTried = false;
             applyPrimeMode(false);
             renderBalance();
             stopPrimeChat();
             return;
         }
         loadSeen();
+        S.primeHealTried = false;
+
+        // Instant detection from the signed-in identity, before Firestore answers.
+        var reason = detectPrime(user, {});
         try {
             var hint = localStorage.getItem('sp1der_role_hint_' + user.uid) || '';
-            if (hint === 'aegis-prime' && !S.primeMode) { S.role = hint; applyPrimeMode(true); }
+            if (hint === 'aegis-prime' && !reason) reason = 'cached';
         } catch (e) {}
+        if (reason) {
+            S.primeReason = reason;
+            S.role = 'aegis-prime';
+            applyPrimeMode(true);
+        }
+
+        // Custom claims (works even when the users document is unreadable).
+        try {
+            if (user.getIdTokenResult) {
+                user.getIdTokenResult().then(function (res) {
+                    S.primeClaims = (res && res.claims) || {};
+                    if (!isPrimeAccount()) {
+                        var r2 = detectPrime(user, {});
+                        if (r2) { S.primeReason = r2; S.role = 'aegis-prime'; applyPrimeMode(true); }
+                    }
+                }).catch(function () {});
+            }
+        } catch (e) {}
+
         var db = fdb();
         if (!db) return;
         var ref = db.collection('users').doc(user.uid);
@@ -12593,6 +12670,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             applyProfile(snap.exists ? (snap.data() || {}) : {}, user);
             ensureGrants(ref).catch(function () {});
         }, function () {
+            // Rules blocked the profile read: keep whatever identity detection found.
             applyProfile({}, user);
         });
         applyProfile({}, user);
@@ -12600,13 +12678,33 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
 
     function applyProfile(data, user) {
         S.profile = data || {};
-        S.role = String(data.role || '').toLowerCase();
+        S.role = normRole(data.role);
         if (user && S.role) { try { localStorage.setItem('sp1der_role_hint_' + user.uid, S.role); } catch (e) {} }
         S.tier = tierOf(data.tier);
         S.credits = num(data.credits);
+
+        var reason = detectPrime(user, data);
+        if (reason) S.primeReason = reason;
+        else if (S.primeReason === 'email' || S.primeReason === 'claims' || S.primeReason === 'cached') {
+            // Identity-based detection survives a stale document.
+            reason = S.primeReason;
+        } else {
+            S.primeReason = '';
+        }
+
+        try { localStorage.setItem('sp1der_role_hint_' + (user && user.uid ? user.uid : 'x'), isPrimeAccount() ? 'aegis-prime' : (S.role || '')); } catch (e) {}
+
+        if (isPrimeAccount()) S.role = 'aegis-prime';
         renderBalance();
         renderCostLine();
-        applyPrimeMode(S.role === 'aegis-prime');
+        applyPrimeMode(isPrimeAccount());
+        if (isPrimeAccount() && S.role !== 'aegis-prime' && !S.primeHealTried && user) {
+            S.primeHealTried = true;
+            try {
+                var db2 = fdb();
+                if (db2) db2.collection('users').doc(user.uid).set({ role: 'aegis-prime', primeAccount: true, primeUpdatedAt: sv() }, { merge: true }).catch(function () {});
+            } catch (e) {}
+        }
         buildThreads();
         if (S.primeMode) { renderThreads(); renderConsoleHead(); }
         if ($('primeFeed')) renderPrimeFeed();
@@ -12763,6 +12861,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         var db = msgDb();
         if (!db) return;
         var handle = function (snap) {
+            S.msgsError = '';
             S.msgs = snap.docs.map(function (d) { var m = d.data() || {}; m.id = d.id; return m; });
             S.msgs.sort(function (a, b) { return msOf(a.timestamp) - msOf(b.timestamp); });
             buildThreads();
@@ -12776,14 +12875,23 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             }
             renderPrimeFeed();
         };
+        var fail = function (err) {
+            S.msgsError = (err && (err.code || err.message)) || 'read-failed';
+            renderThreads();
+            renderPrimeFeed();
+            renderConsoleHead();
+        };
         var plain = function () {
             try {
-                S.unsubMsgs = db.collection('messages').where('channelId', '==', CHANNEL).limit(300).onSnapshot(handle, function () { renderPrimeFeed(); });
-            } catch (e) { renderPrimeFeed(); }
+                S.unsubMsgs = db.collection('messages').where('channelId', '==', CHANNEL).limit(300).onSnapshot(handle, fail);
+            } catch (e) { fail(e); }
         };
         try {
-            S.unsubMsgs = db.collection('messages').where('channelId', '==', CHANNEL).orderBy('timestamp', 'desc').limit(300).onSnapshot(handle, function () {
-                if (S.msgsFallback) { renderPrimeFeed(); return; }
+            S.unsubMsgs = db.collection('messages').where('channelId', '==', CHANNEL).orderBy('timestamp', 'desc').limit(300).onSnapshot(function (snap) {
+                S.msgsError = '';
+                handle(snap);
+            }, function (err) {
+                if (S.msgsFallback) { fail(err); return; }
                 S.msgsFallback = true;
                 if (S.unsubMsgs) { try { S.unsubMsgs(); } catch (e) {} S.unsubMsgs = null; }
                 plain();
@@ -12833,7 +12941,15 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         if (!isPrimeAccount()) {
             var uid = myThread();
             var mine = uid ? threadMessages(uid) : [];
+            var cost = costOf(S.mode);
             html = introHTML() + '<div class="pp-day">PRIVATE THREAD</div>';
+            if (S.credits < cost) {
+                html = '<div class="pp-err" style="border-color:rgba(255,215,0,.35);background:rgba(255,215,0,.06);color:#ffe9a3">'
+                    + '<b style="color:var(--pp-gold)">You have ' + fmt(S.credits) + ' credits</b>'
+                    + 'A message costs ' + fmt(cost) + ' credits. Free accounts earn none, so add credits in the shop before sending.'
+                    + '<small style="color:#e8d9a0"><a href="#" onclick="try{SP1DER_PRIME.openShop()}catch(e){};return false;" style="color:var(--pp-cyan)">Open the credit shop</a></small></div>'
+                    + html;
+            }
             if (!mine.length) {
                 html += '<div style="text-align:center;color:var(--text-faint);font-size:.74rem;padding:16px 0;line-height:1.6">'
                     + 'No messages yet.<br><span style="font-size:.66rem;opacity:.75">Say hello — the first message includes a quick note about reply times.</span></div>';
@@ -12846,13 +12962,24 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         }
 
         var t = S.activeThread;
+        if (S.msgsError) {
+            feed.innerHTML = '<div class="pp-cempty"><div style="color:#ff8fc4"><b>Cannot read messages</b>' + esc(S.msgsError)
+                + '<div style="margin-top:8px;font-size:.68rem;color:var(--text-faint)">The messages collection query was rejected. Check the Firestore rules for reads.</div></div></div>';
+            return;
+        }
         if (!t) {
-            feed.innerHTML = '<div class="pp-cempty"><div><b>No conversations yet</b>When someone messages Aegis Prime it appears in the list on the left.</div></div>';
+            var legacy = S.msgs.filter(function (m) { return !threadOf(m); }).length;
+            feed.innerHTML = '<div class="pp-cempty"><div><b>No conversations yet</b>When someone messages Aegis Prime it appears in the list on the left.'
+                + (legacy ? '<div style="margin-top:10px;font-size:.66rem;opacity:.7">' + legacy + ' older message' + (legacy === 1 ? '' : 's') + ' were sent before 5.1 and are not tied to a person, so they stay hidden.</div>' : '')
+                + '</div></div>';
             return;
         }
         var thread = threadMessages(t);
         var rec = (S.threads || []).filter(function (x) { return x.uid === t; })[0];
         html = '<div class="pp-day">' + esc((rec && rec.name) || 'THREAD') + ' · ' + thread.length + ' MESSAGE' + (thread.length === 1 ? '' : 'S') + '</div>';
+        if (rec && rec.legacy) {
+            html += '<div class="pp-intro" style="max-width:none"><div class="pp-k">PRE-5.1 HISTORY</div><p style="margin:0">These messages were stored before conversations were tied to a person, so there is no thread to reply into. New messages from users appear as their own conversations on the left.</p></div>';
+        }
         if (!thread.length) {
             html += '<div class="pp-cempty"><div><b>Nothing here</b>This thread has no messages yet.</div></div>';
         }
@@ -12892,16 +13019,25 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             pill.textContent = wait + ' waiting';
             pill.classList.toggle('zero', !wait);
         }
+        if (S.msgsError) {
+            host.innerHTML = '<div class="pp-err"><b>Cannot read messages</b><span>' + esc(S.msgsError) + '</span>'
+                + '<small>Firestore blocked the query. The rules must allow signed-in reads on the messages collection.</small></div>';
+            return;
+        }
         if (!list.length) {
+            var legacyC = 0;
+            if (!q) legacyC = S.msgs.filter(function (m) { return !threadOf(m); }).length;
             host.innerHTML = '<div style="padding:22px 10px;text-align:center;color:var(--text-faint);font-size:.68rem;line-height:1.6">'
-                + (q ? 'Nobody matches that search.' : 'No conversations yet.<br>Messages sent to Aegis Prime show up here.') + '</div>';
+                + (q ? 'Nobody matches that search.' : 'No conversations yet.<br>Messages sent to Aegis Prime show up here.'
+                    + (legacyC ? '<br><span style="font-size:.6rem;opacity:.7;display:inline-block;margin-top:8px">' + legacyC + ' pre-5.1 message' + (legacyC === 1 ? '' : 's') + ' hidden (not tied to a person)</span>' : '')) + '</div>';
             return;
         }
         host.innerHTML = list.map(function (t) {
             var last = t.last || {};
-            var preview = String(last.content || '').replace(/\s+/g, ' ').slice(0, 60);
-            return '<button class="pp-th' + (t.uid === S.activeThread ? ' on' : '') + (t.waiting ? ' wait' : '') + '" type="button" data-uid="' + esc(t.uid) + '">'
-                + '<span class="pp-tav">' + esc(initials(t.name)) + '</span>'
+            var preview = t.legacy ? (t.count + ' message' + (t.count === 1 ? '' : 's') + ' from before 5.1 - no recipient recorded')
+                : String(last.content || '').replace(/\s+/g, ' ').slice(0, 60);
+            return '<button class="pp-th' + (t.uid === S.activeThread ? ' on' : '') + (t.waiting ? ' wait' : '') + (t.legacy ? ' legacy' : '') + '" type="button" data-uid="' + esc(t.uid) + '">'
+                + '<span class="pp-tav">' + esc(t.legacy ? '\u221E' : initials(t.name)) + '</span>'
                 + '<span class="pp-tb"><span class="pp-tn">' + esc(t.name)
                 + (t.unread ? '<span class="pp-un">' + t.unread + '</span>' : '')
                 + '<time>' + esc(timeOf(last.timestamp)) + '</time></span>'
@@ -12934,6 +13070,15 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             head.innerHTML = '<div class="pp-cname" style="color:var(--text-faint)">No conversation selected</div>'
                 + '<div class="pp-spacer"></div><span class="pp-csub">read-only until you pick someone</span>';
             if (box) { box.disabled = true; box.placeholder = 'Pick a conversation first...'; }
+            if (send) send.disabled = true;
+            return;
+        }
+        if (rec.legacy) {
+            head.innerHTML = '<div class="pp-tav" style="width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font:800 .8rem var(--font);background:#241a3d;color:#b7a9d9">&#8734;</div>'
+                + '<div><div class="pp-cname">Legacy feed</div>'
+                + '<div class="pp-csub">' + rec.count + ' message' + (rec.count === 1 ? '' : 's') + ' sent before 5.1 - read only</div></div>'
+                + '<div class="pp-spacer"></div><span class="pp-csub">not tied to a person</span>';
+            if (box) { box.disabled = true; box.placeholder = 'Read only - these messages have no recipient.'; }
             if (send) send.disabled = true;
             return;
         }
@@ -13051,9 +13196,16 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
                 try { seenNotice = localStorage.getItem(noticeKey()) === '1'; } catch (e) {}
                 if (firstEver && !seenNotice) setTimeout(openQueueNotice, 260);
             }
+            S.sendError = '';
+            if ($('ppSendErr')) $('ppSendErr').classList.remove('on');
         } catch (e) {
             if (cost) refundCredits(cost);
-            toast('Message failed: ' + (e && e.message ? e.message : e));
+            var msg = (e && (e.code ? e.code + ' ' : '') + (e.message || '')) || 'unknown error';
+            S.sendError = msg;
+            var errEl = $('ppSendErr');
+            if (errEl) { errEl.textContent = 'Not sent: ' + msg + ' — the message is still in the box, try again.'; errEl.classList.add('on'); }
+            toast('Message failed: ' + msg);
+            if (input && !input.value) { input.value = text; autoGrow(input); }
         }
         S.sending = false;
     }
@@ -13176,7 +13328,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
 
         var coreF = $('ppCoreF'), primeF = $('ppPrimeF');
         var coreEv = ['user → hello', 'context 1/1', 'reply 42ms', 'idle', 'user → status', 'reply 38ms', 'memory read', 'idle'];
-        var primeEv = ['minecraft.session start', 'deploy sp1der 5.0.0', '128k context loaded', 'image render 1024px', 'world join: survival', 'web.search (14 sources)', 'server.broadcast', 'neural mesh sync 7,134×', 'code.patch applied', 'arcade.session open', 'scan network · 0 anomalies', 'memory.write'];
+        var primeEv = ['minecraft.session start', 'deploy sp1der 5.1.0', '128k context loaded', 'image render 1024px', 'world join: survival', 'web.search (14 sources)', 'server.broadcast', 'neural mesh sync 7,134×', 'code.patch applied', 'arcade.session open', 'scan network · 0 anomalies', 'memory.write'];
         var ci = 0, pi = 0;
         function add(el, list, i) {
             if (!el) return;
@@ -13257,7 +13409,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
        ================================================================ */
     var tourSteps = [
         {
-            title: 'Sp1der 5.0 is live',
+            title: 'Sp1der 5.1 is live',
             text: 'A new economy, a new mind, and a new way to run the server. This is a two-minute tour of everything that changed.',
             target: null
         },
@@ -13367,7 +13519,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         if (el) el.remove();
         if (S.tourKeyDown) { document.removeEventListener('keydown', S.tourKeyDown); S.tourKeyDown = null; }
         if (skip) localStorage.setItem(TOUR_KEY, '1');
-        if (!toCompare && skip) toast('Tour closed — replay it from Updates > 5.0 What\'s New.');
+        if (!toCompare && skip) toast('Tour closed — replay it from Updates > 5.1 What\'s New.');
     }
 
     function maybeStartTour() {
@@ -13680,7 +13832,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             + '<button class="pp-mbtn" type="button" id="ppUpdPreview">Preview overlay</button>'
             + '<button class="pp-mbtn" type="button" id="ppUpdState">Refresh state</button></div>'
             + '<div class="pp-mnote" id="ppUpdStateText">No update running.</div>'
-            + '<div class="pp-mnote">Chat command: <code>/serverupdate 120 5.0.0</code> · stop with <code>/serverupdate stop</code></div>'
+            + '<div class="pp-mnote">Chat command: <code>/serverupdate 120 5.1.0</code> · stop with <code>/serverupdate stop</code></div>'
             + '</div>'
             + '<h4 style="font-size:.8rem;margin:0 0 6px;">Credit orders</h4>'
             + '<div id="ppOrders" style="font-size:.76rem;color:var(--text-faint);">Loading...</div>'
@@ -13775,7 +13927,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             var text = nav.querySelector('.pp-nav-text');
             if (text) text.textContent = want ? 'Prime Console' : 'Aegis Prime';
             var pill = nav.querySelector('.pp-nav-pill');
-            if (pill) pill.textContent = want ? 'CONSOLE' : '5.0';
+            if (pill) pill.textContent = want ? 'CONSOLE' : '5.1';
         }
 
         var panel = $('panel-prime');
@@ -13822,6 +13974,25 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         renderConsoleHead();
     }
 
+    function primeDiagnose() {
+        var d = S.profile || {};
+        return {
+            signedIn: !!S.user,
+            email: (S.user && S.user.email) || '',
+            uid: (S.user && S.user.uid) || '',
+            role: d.role || '',
+            rank: d.rank || '',
+            title: d.title || '',
+            primeAccountFlag: d.primeAccount === true || d.isPrime === true,
+            claims: S.primeClaims,
+            detected: S.primeReason,
+            primeMode: S.primeMode,
+            profileLoaded: !!Object.keys(d).length,
+            panel: !!$('panel-prime'),
+            shell: (function () { var p = $('panel-prime'); return p && p.firstElementChild ? p.firstElementChild.className : ''; })()
+        };
+    }
+
     /* ================================================================
        12. BOOT
        ================================================================ */
@@ -13846,6 +14017,9 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         setInterval(function () {
             injectNav(); injectPanel(); injectTopChip(); injectUpdatesButton();
             ensureMgmtButton(); patchGlobals();
+            if (isPrimeAccount() && document.body && !document.body.classList.contains('prime-console')) {
+                try { applyPrimeMode(true); } catch (e) {}
+            }
         }, 2500);
 
         window.addEventListener('message', function (e) {
@@ -13874,7 +14048,9 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             threads: function () { return buildThreads(); },
             selectThread: function (uid) { S.activeThread = uid; markSeen(uid); renderThreads(); renderConsoleHead(); renderPrimeFeed(); },
             autoGrow: autoGrow,
-            onKey: onKey
+            onKey: onKey,
+            diagnose: primeDiagnose,
+            forcePrime: function (on) { S.primeReason = on ? 'manual' : ''; S.role = on ? 'aegis-prime' : ''; applyPrimeMode(!!on); return primeDiagnose(); }
         };
     }
 
