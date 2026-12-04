@@ -2,7 +2,7 @@
 <html lang="en"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Project Sp1der — 5.2.0</title>
+    <title>Project Sp1der — 5.2.1</title>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
@@ -2820,7 +2820,7 @@ input,textarea,select{font-size:16px!important;max-width:100%;box-sizing:border-
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.2.0';
+        const APP_VERSION = '5.2.1';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -7188,6 +7188,15 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            { version: '5.2.1', date: '2026-12-04', author: 'Aegis', title: 'Early Access is back', changes: [
+                "Early Access returns as its own sidebar tab, next to Events",
+                "Opt in once, then pick the programs you want: Server Tiers, World Join Codes, Arcade Experiments",
+                "Each program shows its state (LIVE, BETA, LIMITED, WAITLIST) and any you have joined are highlighted",
+                "Joining is stored on your account, so it follows you between devices; leaving turns it off on the next load",
+                "The Aegis Prime card links straight into the Prime chat",
+                "Early access costs nothing - only messages to Aegis Prime spend credits",
+                "Version numbering continues at 5.2.1"
+            ] },
             { version: '5.2.0', date: '2026-12-04', author: 'Aegis', title: 'Credit control, charge requests, cleanup', changes: [
                 "The Prime Console can now see any person's live credit balance in the conversation header",
                 "New Credits menu on each conversation: add or remove credits with a reason, with +50 / +100 / +500 / -100 shortcuts",
@@ -11769,7 +11778,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
 </script>
 
 
-<!-- ===== Project Sp1der 5.2.0 — Aegis Prime Pro source update ===== -->
+<!-- ===== Project Sp1der 5.2.1 — Aegis Prime Pro source update ===== -->
 <script id="sp1der-prime-5-update">
 /*!
  * Project Sp1der 5.2.0 — Aegis Prime Pro source update
@@ -11779,7 +11788,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
  * the GitHub update overlay loader, the credits shop, and the
  * interactive 5.2 guided tour.
  *
- * INSTALL: this module is already inlined in sp1der-5.2.0-source.html
+ * INSTALL: this module is already inlined in sp1der-5.2.1-source.html
  * right before the closing body tag. If you move it to its own file,
  * load it with a script src tag in that same spot.
  * ------------------------------------------------------------------
@@ -11789,7 +11798,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
     if (window.__SP1DER_PRIME_V5__) return;
     window.__SP1DER_PRIME_V5__ = true;
 
-    var VERSION = '5.2.0';
+    var VERSION = '5.2.1';
     var CHANNEL = 'aegis-prime';
     var TOUR_KEY = 'sp1der_prime_tour_v500';
     var SEEN_KEY = 'sp1der_prime_update_seen';
@@ -12104,6 +12113,46 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         .pp-quick button:hover{color:var(--pp-cyan);border-color:rgba(0,212,255,.4)}
         .pp-reqstat{margin-top:8px;font-size:.63rem;color:var(--text-faint);line-height:1.5}
         .pp-note{margin-top:9px;font-size:.6rem;color:var(--text-faint);line-height:1.5}
+        /* ---- EARLY ACCESS ---- */
+        #eaNav{position:relative}
+        #eaNav .ea-pill{font-size:.5rem;font-weight:800;letter-spacing:1px;padding:2px 5px;border-radius:4px;background:rgba(0,255,136,.16);color:#7dffbe;border:1px solid rgba(0,255,136,.3);margin-left:6px;vertical-align:middle}
+        .ea-wrap{flex:1;overflow-y:auto;padding:20px}
+        .ea-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+        .ea-k{font:800 .58rem var(--font-mono);letter-spacing:2.4px;color:var(--text-faint);text-transform:uppercase;margin-bottom:6px}
+        .ea-head h2{font-size:1.2rem;font-weight:700;margin:0 0 6px}
+        .ea-head p{margin:0;font-size:.82rem;color:var(--text-dim);line-height:1.6;max-width:640px}
+        .ea-statusbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--border);background:rgba(23,12,51,.55);border-radius:12px;padding:11px 13px;margin-bottom:16px}
+        .ea-statusbar b{font-size:.82rem}
+        .ea-statusbar small{display:block;color:var(--text-faint);font-size:.68rem;margin-top:2px}
+        .ea-statusbar .ea-grow{flex:1;min-width:180px}
+        .ea-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:12px}
+        .ea-card{border:1px solid var(--border);background:linear-gradient(160deg,rgba(23,12,51,.72),rgba(10,6,20,.72));border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;transition:.16s}
+        .ea-card:hover{border-color:rgba(0,212,255,.32);transform:translateY(-1px)}
+        .ea-card.on{border-color:rgba(0,255,136,.4);background:linear-gradient(160deg,rgba(0,255,136,.08),rgba(10,6,20,.72))}
+        .ea-card .ea-top{display:flex;align-items:center;gap:8px}
+        .ea-card h3{font-size:.92rem;font-weight:700;margin:0;flex:1}
+        .ea-chip{font:800 .5rem var(--font-mono);letter-spacing:1.2px;padding:3px 6px;border-radius:5px;border:1px solid var(--border);color:var(--text-faint)}
+        .ea-chip.live{color:#7dffbe;border-color:rgba(0,255,136,.35);background:rgba(0,255,136,.1)}
+        .ea-chip.beta{color:#8fe6ff;border-color:rgba(0,212,255,.35);background:rgba(0,212,255,.1)}
+        .ea-chip.limited{color:var(--pp-gold);border-color:rgba(255,215,0,.35);background:rgba(255,215,0,.1)}
+        .ea-chip.wait{color:#ffb3cf;border-color:rgba(255,60,120,.35);background:rgba(255,60,120,.1)}
+        .ea-card p{font-size:.74rem;color:var(--text-dim);line-height:1.55;margin:0;flex:1}
+        .ea-card .ea-foot{display:flex;align-items:center;gap:8px;margin-top:2px}
+        .ea-card .ea-foot small{font-size:.62rem;color:var(--text-faint)}
+        .ea-btn{appearance:none;cursor:pointer;border:1px solid var(--border);background:rgba(23,12,51,.85);color:var(--text);font:700 .7rem var(--font);padding:7px 11px;border-radius:8px;transition:.15s}
+        .ea-btn:hover{transform:translateY(-1px)}
+        .ea-btn.go{border-color:rgba(0,255,136,.4);color:#8dffcb;background:rgba(0,255,136,.1)}
+        .ea-btn.out{border-color:rgba(255,60,120,.35);color:#ffb3cf;background:rgba(255,60,120,.08)}
+        .ea-btn.gold{border-color:rgba(255,215,0,.4);color:var(--pp-gold);background:rgba(255,215,0,.1)}
+        .ea-btn:disabled{opacity:.5;cursor:default;transform:none}
+        .ea-note{margin-top:18px;border-left:2px solid rgba(0,212,255,.4);padding:2px 0 2px 12px;font-size:.72rem;color:var(--text-faint);line-height:1.65;max-width:760px}
+        .ea-note b{color:var(--text-dim)}
+        .ea-empty{padding:18px;border:1px dashed var(--border);border-radius:12px;color:var(--text-faint);font-size:.78rem;text-align:center}
+        @media (max-width:700px){
+            .ea-wrap{padding:14px}
+            .ea-grid{grid-template-columns:1fr}
+            .ea-head h2{font-size:1.05rem}
+        }
         /* old Aegis panel + status widget removed */
         #panel-aegis,#navList [data-view="aegis"],#aegisStatusWidget,#aegisProcessingOverlay{display:none!important}
 
@@ -12337,7 +12386,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         btn.id = 'primeNav';
         btn.setAttribute('data-view', 'prime');
         btn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M12 2l2.2 6.2L20.5 10l-5 4.3 1.7 6.5L12 17l-5.2 3.8 1.7-6.5-5-4.3 6.3-1.8z"></path></svg>'
-            + '<span class="pp-nav-text">Aegis Prime</span><span class="pp-nav-pill">5.2</span>';
+            + '<span class="pp-nav-text">Aegis Prime</span><span class="pp-nav-pill">5.2.1</span>';
         btn.onclick = function () { showPrimeView(); };
         host.parentNode.insertBefore(btn, host.nextSibling);
     }
@@ -12571,7 +12620,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         b.className = 'composer-btn';
         b.id = 'ppUpdatesTourBtn';
         b.style.cssText = 'padding:8px 16px;font-size:0.82rem;border-color:rgba(255,215,0,0.4);color:#ffd700;';
-        b.textContent = '5.2 What\'s New';
+        b.textContent = '5.2.1 What\'s New';
         b.onclick = function () { startPrimeTour(true); };
         siteTour.parentNode.insertBefore(b, siteTour.nextSibling);
     }
@@ -12595,6 +12644,11 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
                     if (title) title.textContent = S.primeMode ? 'Prime Console' : 'Aegis Prime';
                     try { initPrimeChat(); } catch (e) {}
                     updateCostLine();
+                }
+                if (view === 'earlyaccess') {
+                    var eaTitle = $('topbarTitle');
+                    if (eaTitle) eaTitle.textContent = 'Early Access';
+                    try { injectEarlyAccess(); } catch (e) {}
                 }
                 return out;
             };
@@ -12671,12 +12725,15 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             renderBalance();
             stopPrimeChat();
             if (S.unsubReq) { try { S.unsubReq(); } catch (e) {} S.unsubReq = null; }
+            if (S.unsubEa) { try { S.unsubEa(); } catch (e) {} S.unsubEa = null; }
+            S.ea = null;
             closePpModal('ppChargeModal');
             return;
         }
         loadSeen();
         S.primeHealTried = false;
         listenMyRequests();
+        listenEarlyAccess();
 
         // Instant detection from the signed-in identity, before Firestore answers.
         var reason = detectPrime(user, {});
@@ -13654,7 +13711,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
 
         var coreF = $('ppCoreF'), primeF = $('ppPrimeF');
         var coreEv = ['user → hello', 'context 1/1', 'reply 42ms', 'idle', 'user → status', 'reply 38ms', 'memory read', 'idle'];
-        var primeEv = ['minecraft.session start', 'deploy sp1der 5.2.0', '128k context loaded', 'image render 1024px', 'world join: survival', 'web.search (14 sources)', 'server.broadcast', 'neural mesh sync 7,134×', 'code.patch applied', 'arcade.session open', 'scan network · 0 anomalies', 'memory.write'];
+        var primeEv = ['minecraft.session start', 'deploy sp1der 5.2.1', '128k context loaded', 'image render 1024px', 'world join: survival', 'web.search (14 sources)', 'server.broadcast', 'neural mesh sync 7,134×', 'code.patch applied', 'arcade.session open', 'scan network · 0 anomalies', 'memory.write'];
         var ci = 0, pi = 0;
         function add(el, list, i) {
             if (!el) return;
@@ -13735,7 +13792,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
        ================================================================ */
     var tourSteps = [
         {
-            title: 'Sp1der 5.2 is live',
+            title: 'Sp1der 5.2.1 is live',
             text: 'A new economy, a new mind, and a new way to run the server. This is a two-minute tour of everything that changed.',
             target: null
         },
@@ -13846,6 +13903,171 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         if (S.tourKeyDown) { document.removeEventListener('keydown', S.tourKeyDown); S.tourKeyDown = null; }
         if (skip) localStorage.setItem(TOUR_KEY, '1');
         if (!toCompare && skip) toast('Tour closed — replay it from Updates > 5.2 What\'s New.');
+    }
+
+    /* ================================================================
+       8b. EARLY ACCESS
+       ================================================================ */
+    var EA_COLLECTION = 'earlyAccess';
+    var EA_PROGRAMS = [
+        { id: 'prime', name: 'Aegis Prime', tag: 'LIMITED', tone: 'limited', joinable: false, cta: 'Included with Prime',
+          desc: 'The Pro console: direct threads, live ops, credit control and charge requests. Unlocks for every account that reaches Aegis Prime.', cost: 'Free with Prime' },
+        { id: 'tiers', name: 'Server Tiers', tag: 'BETA', tone: 'beta', joinable: true,
+          desc: 'Free, Pro and Ultra allowances for chat, profile sync and data. Your tier also sets the weekly credit drop.', cost: 'Opt in' },
+        { id: 'worldcodes', name: 'World Join Codes', tag: 'BETA', tone: 'beta', joinable: true,
+          desc: 'Copy-ready Minecraft world codes in the corner of the site, editable by staff from the codes box.', cost: 'Opt in' },
+        { id: 'updates', name: 'Server-Wide Updates', tag: 'LIVE', tone: 'live', joinable: false, cta: 'Always on',
+          desc: 'One command forces every open device to the same countdown, then reloads everyone into the new build.', cost: 'Default' },
+        { id: 'arcade', name: 'Arcade Experiments', tag: 'WAITLIST', tone: 'wait', joinable: true,
+          desc: 'Prototype games, seasonal boards and event modes before they reach the public arcade grid.', cost: 'Opt in' }
+    ];
+
+    function eaData() { return S.ea || {}; }
+    function eaEnrolled() { return !!(S.ea && S.ea.enrolled); }
+    function eaJoined(id) {
+        var progs = (S.ea && S.ea.programs) || {};
+        return progs[id] === true;
+    }
+
+    function injectEarlyAccess() {
+        var nav = $('navList');
+        if (nav && !$('eaNav')) {
+            var btn = document.createElement('button');
+            btn.className = 'nav-item';
+            btn.id = 'eaNav';
+            btn.setAttribute('data-view', 'earlyaccess');
+            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M9 2h6v2h-1v5.2l4.7 8.1A2 2 0 0 1 16.9 20H7.1a2 2 0 0 1-1.7-2.7L10 9.2V4H9V2zm3 7.6L8.6 17h6.8L12 9.6z"></path></svg>'
+                + '<span class="pp-nav-text">Early Access</span><span class="ea-pill">NEW</span>';
+            btn.onclick = function () { showView('earlyaccess'); };
+            var events = nav.querySelector('[data-view="events"]');
+            if (events && events.parentNode) events.parentNode.insertBefore(btn, events.nextSibling);
+            else nav.appendChild(btn);
+        }
+        if (!document.getElementById('panel-earlyaccess')) {
+            var host = $('contentArea');
+            if (!host) return;
+            var panel = document.createElement('div');
+            panel.className = 'panel';
+            panel.id = 'panel-earlyaccess';
+            panel.innerHTML = '<div class="panel-scroll ea-wrap">'
+                + '<div class="ea-head"><div>'
+                + '<div class="ea-k">Early Access</div>'
+                + '<h2>Try it before it ships</h2>'
+                + '<p>Early access is opt-in. Pick the builds you want to test and they appear on your account the next time the page loads. Anything marked BETA can change or break, and feedback from here goes straight into the next release.</p>'
+                + '</div></div>'
+                + '<div class="ea-statusbar" id="eaStatusbar"></div>'
+                + '<div class="ea-grid" id="eaGrid"></div>'
+                + '<div class="ea-note"><b>How it works:</b> joining a program flags your account, nothing else. You can leave at any time and the feature turns off on your next load. Early access never costs credits - only talking to Aegis Prime does.</div>'
+                + '</div>';
+            host.appendChild(panel);
+        }
+        renderEarlyAccess();
+    }
+
+    function renderEarlyAccess() {
+        var bar = $('eaStatusbar');
+        var grid = $('eaGrid');
+        if (!bar || !grid) return;
+
+        var since = '';
+        if (eaEnrolled() && S.ea && S.ea.joinedAt) {
+            try {
+                var d = S.ea.joinedAt.toMillis ? new Date(S.ea.joinedAt.toMillis()) : new Date(S.ea.joinedAt);
+                since = ' · since ' + d.toLocaleDateString();
+            } catch (e) {}
+        }
+        var count = EA_PROGRAMS.filter(function (p) { return eaJoined(p.id); }).length;
+        bar.innerHTML = '<div class="ea-grow"><b>' + (eaEnrolled() ? 'You are in early access' : 'You are not enrolled yet')
+            + '</b><small>' + (eaEnrolled()
+                ? (count ? count + ' program' + (count === 1 ? '' : 's') + ' joined' + since : 'No programs selected yet' + since)
+                : 'Opt in to test betas before they reach everyone else')
+            + '</small></div>'
+            + (eaEnrolled()
+                ? '<button class="ea-btn out" type="button" id="eaLeave">Leave early access</button>'
+                : '<button class="ea-btn gold" type="button" id="eaJoin">Join early access</button>');
+
+        if ($('eaJoin')) $('eaJoin').onclick = function () { eaSetEnrolled(true); };
+        if ($('eaLeave')) $('eaLeave').onclick = function () { eaSetEnrolled(false); };
+
+        grid.innerHTML = EA_PROGRAMS.map(function (p) {
+            var joined = eaJoined(p.id);
+            var foot = p.joinable
+                ? (joined
+                    ? '<button class="ea-btn out" type="button" data-ea="' + p.id + '">Leave</button>'
+                    : '<button class="ea-btn go" type="button" data-ea="' + p.id + '">Join</button>')
+                : (p.id === 'prime'
+                    ? '<button class="ea-btn gold" type="button" data-eaprime="1">Open chat</button>'
+                    : '<button class="ea-btn" type="button" disabled>' + esc(p.cta || 'Included') + '</button>');
+            return '<div class="ea-card' + (joined ? ' on' : '') + '">'
+                + '<div class="ea-top"><h3>' + esc(p.name) + '</h3><span class="ea-chip ' + p.tone + '">' + p.tag + '</span></div>'
+                + '<p>' + esc(p.desc) + '</p>'
+                + '<div class="ea-foot">' + foot + '<small>' + esc(joined ? 'active on your account' : p.cost) + '</small></div>'
+                + '</div>';
+        }).join('');
+
+        qsa('[data-ea]', grid).forEach(function (b) {
+            b.onclick = function () { eaToggle(b.getAttribute('data-ea')); };
+        });
+        var ep = qsa('[data-eaprime]', grid)[0];
+        if (ep) ep.onclick = function () { showView('prime'); };
+    }
+
+    async function eaSetEnrolled(on) {
+        var db = fdb();
+        if (!db || !S.user) { toast('Sign in to use early access.'); return; }
+        try {
+            await db.collection(EA_COLLECTION).doc(S.user.uid).set({
+                uid: S.user.uid,
+                username: (S.profile && (S.profile.username || S.profile.displayName)) || S.user.displayName || '',
+                email: S.user.email || '',
+                enrolled: !!on,
+                joinedAt: sv(),
+                updatedAt: sv()
+            }, { merge: true });
+            S.ea = Object.assign({}, S.ea || {}, { enrolled: !!on, joinedAt: new Date() });
+            renderEarlyAccess();
+            toast(on ? 'You are in early access.' : 'You left early access.');
+        } catch (e) {
+            toast('Could not update early access: ' + (e && (e.code || e.message) || e));
+        }
+    }
+
+    async function eaToggle(id) {
+        var db = fdb();
+        if (!db || !S.user) { toast('Sign in to use early access.'); return; }
+        var next = !eaJoined(id);
+        var progs = Object.assign({}, (S.ea && S.ea.programs) || {});
+        progs[id] = next;
+        try {
+            await db.collection(EA_COLLECTION).doc(S.user.uid).set({
+                uid: S.user.uid,
+                username: (S.profile && (S.profile.username || S.profile.displayName)) || S.user.displayName || '',
+                email: S.user.email || '',
+                enrolled: true,
+                programs: progs,
+                updatedAt: sv()
+            }, { merge: true });
+            S.ea = Object.assign({}, S.ea || {}, { enrolled: true, programs: progs });
+            renderEarlyAccess();
+            var p = EA_PROGRAMS.filter(function (x) { return x.id === id; })[0];
+            toast((next ? 'Joined ' : 'Left ') + (p ? p.name : 'program') + '.');
+        } catch (e) {
+            toast('Could not update: ' + (e && (e.code || e.message) || e));
+        }
+    }
+
+    function listenEarlyAccess() {
+        if (S.unsubEa) { try { S.unsubEa(); } catch (e) {} S.unsubEa = null; }
+        S.ea = null;
+        if (!S.user) { renderEarlyAccess(); return; }
+        var db = fdb();
+        if (!db) return;
+        try {
+            S.unsubEa = db.collection(EA_COLLECTION).doc(S.user.uid).onSnapshot(function (snap) {
+                S.ea = snap.exists ? (snap.data() || {}) : {};
+                renderEarlyAccess();
+            }, function () { S.ea = {}; renderEarlyAccess(); });
+        } catch (e) { renderEarlyAccess(); }
     }
 
     function maybeStartTour() {
@@ -14158,7 +14380,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             + '<button class="pp-mbtn" type="button" id="ppUpdPreview">Preview overlay</button>'
             + '<button class="pp-mbtn" type="button" id="ppUpdState">Refresh state</button></div>'
             + '<div class="pp-mnote" id="ppUpdStateText">No update running.</div>'
-            + '<div class="pp-mnote">Chat command: <code>/serverupdate 120 5.2.0</code> · stop with <code>/serverupdate stop</code></div>'
+            + '<div class="pp-mnote">Chat command: <code>/serverupdate 120 5.2.1</code> · stop with <code>/serverupdate stop</code></div>'
             + '</div>'
             + '<h4 style="font-size:.8rem;margin:0 0 6px;">Credit orders</h4>'
             + '<div id="ppOrders" style="font-size:.76rem;color:var(--text-faint);">Loading...</div>'
@@ -14253,7 +14475,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             var text = nav.querySelector('.pp-nav-text');
             if (text) text.textContent = want ? 'Prime Console' : 'Aegis Prime';
             var pill = nav.querySelector('.pp-nav-pill');
-            if (pill) pill.textContent = want ? 'CONSOLE' : '5.2';
+            if (pill) pill.textContent = want ? 'CONSOLE' : '5.2.1';
         }
 
         var panel = $('panel-prime');
@@ -14330,6 +14552,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         injectUpdatesButton();
         patchGlobals();
         ensureMgmtButton();
+        injectEarlyAccess();
 
         var a = fauth();
         if (a) {
@@ -14341,7 +14564,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         checkPendingOverlay();
 
         setInterval(function () {
-            injectNav(); injectPanel(); injectTopChip(); injectUpdatesButton();
+            injectNav(); injectPanel(); injectTopChip(); injectUpdatesButton(); injectEarlyAccess();
             ensureMgmtButton(); patchGlobals();
             if (isPrimeAccount() && document.body && !document.body.classList.contains('prime-console')) {
                 try { applyPrimeMode(true); } catch (e) {}
@@ -14379,6 +14602,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             openCredits: function () { if (S.activeThread) openCreditMenu(S.activeThread, ((S.threads || []).filter(function (x) { return x.uid === S.activeThread; })[0] || {}).name); },
             adjust: adjustCredits,
             request: sendChargeRequest,
+            earlyAccess: { render: renderEarlyAccess, join: eaSetEnrolled, toggle: eaToggle },
             forcePrime: function (on) { S.primeReason = on ? 'manual' : ''; S.role = on ? 'aegis-prime' : ''; applyPrimeMode(!!on); return primeDiagnose(); }
         };
     }
