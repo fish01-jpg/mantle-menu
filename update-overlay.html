@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Project Sp1der 5.0.0 — Aegis Prime Pro</title>
+<style>
+  :root{
+    --bg:#020108; --bg1:#0b0618; --bg2:#130a26;
+    --primary:#a020f0; --cyan:#00d4ff; --gold:#ffd700; --pink:#ff2d95;
+    --text:#f2ecff; --dim:#b7a9d9; --faint:#7d6fa3;
+    --border:rgba(160,32,240,.28);
+    --font:'Segoe UI',Roboto,-apple-system,BlinkMacSystemFont,sans-serif;
+    --mono:'Consolas','SF Mono','Fira Code',monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--text); font-family:var(--font);
+    overflow:hidden; -webkit-font-smoothing:antialiased;
+  }
+  #stars{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+  .vignette{position:fixed;inset:0;z-index:1;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 0%,rgba(160,32,240,.16),transparent 55%),
+               radial-gradient(ellipse at 90% 100%,rgba(0,212,255,.10),transparent 50%),
+               radial-gradient(ellipse at 10% 90%,rgba(255,45,149,.08),transparent 50%);}
+  .grain{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.035;
+    background-image:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 3px);}
+  .frame{position:relative;z-index:3;height:100%;display:flex;flex-direction:column}
+
+  /* top bar */
+  .top{display:flex;align-items:center;gap:14px;padding:18px 26px;flex-shrink:0}
+  .brand{font-size:.82rem;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;
+    background:linear-gradient(90deg,var(--primary),var(--cyan));-webkit-background-clip:text;
+    background-clip:text;-webkit-text-fill-color:transparent}
+  .ver{font-family:var(--mono);font-size:.68rem;color:var(--faint);letter-spacing:1px;
+    border:1px solid var(--border);padding:3px 8px;border-radius:4px}
+  .top .spacer{flex:1}
+  .dots{display:flex;gap:7px}
+  .dot{width:7px;height:7px;border-radius:50%;background:rgba(183,169,217,.25);transition:.3s}
+  .dot.on{background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
+
+  /* slides */
+  .stage{flex:1;position:relative;overflow:hidden;min-height:0}
+  .slide{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;
+    padding:10px 44px 20px;opacity:0;transform:translateY(18px) scale(.99);
+    pointer-events:none;transition:opacity .55s ease,transform .55s cubic-bezier(.2,.8,.2,1);
+    overflow-y:auto;overscroll-behavior:contain}
+  .slide.on{opacity:1;transform:none;pointer-events:auto}
+  .wrap{width:100%;max-width:1180px;margin:0 auto}
+
+  .kicker{font-family:var(--mono);font-size:.68rem;letter-spacing:4px;color:var(--cyan);
+    text-transform:uppercase;display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .kicker::before{content:'';width:26px;height:1px;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+  h1{font-size:clamp(1.9rem,4.2vw,3.9rem);line-height:1;letter-spacing:-2px;font-weight:800;white-space:nowrap}
+  h1 .pro{display:block;white-space:nowrap;background:linear-gradient(100deg,var(--gold) 0%,#fff3b0 30%,var(--primary) 65%,var(--cyan) 100%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 26px rgba(160,32,240,.45))}
+  .sub{font-size:clamp(.95rem,1.5vw,1.12rem);color:var(--dim);max-width:620px;line-height:1.6;margin-top:18px}
+  .sub b{color:var(--text)}
+
+  /* hero */
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
+  .hero-badge{display:inline-flex;align-items:center;gap:9px;font-size:.66rem;font-weight:800;
+    letter-spacing:2px;text-transform:uppercase;padding:7px 13px;border-radius:999px;
+    border:1px solid rgba(255,215,0,.45);color:var(--gold);background:rgba(255,215,0,.06);margin-bottom:22px}
+  .hero-badge i{width:6px;height:6px;border-radius:50%;background:var(--gold);
+    box-shadow:0 0 10px var(--gold);animation:blink 1.6s infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .hero-stats{display:flex;gap:26px;margin-top:30px;flex-wrap:wrap}
+  .hs .n{font-family:var(--mono);font-size:1.35rem;font-weight:700;color:var(--cyan)}
+  .hs .l{font-size:.64rem;letter-spacing:1.6px;text-transform:uppercase;color:var(--faint);margin-top:3px}
+
+  .orb{position:relative;height:min(44vh,420px);display:flex;align-items:center;justify-content:center}
+  .ring{position:absolute;border-radius:50%;border:1px solid rgba(160,32,240,.25)}
+  .r1{width:82%;height:82%;animation:spin 34s linear infinite}
+  .r2{width:62%;height:62%;border-style:dashed;border-color:rgba(0,212,255,.28);animation:spin 22s linear infinite reverse}
+  .r3{width:44%;height:44%;border-color:rgba(255,215,0,.30);animation:spin 14s linear infinite}
+  .orb canvas{width:82%;height:82%;position:relative;z-index:2}
+  .orb-core{position:absolute;width:70px;height:70px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#fff,#00d4ff 30%,#a020f0 70%,#1a0033);
+    box-shadow:0 0 60px rgba(0,212,255,.55),0 0 120px rgba(160,32,240,.45);
+    animation:corePulse 4s ease-in-out infinite;z-index:3}
+  @keyframes corePulse{50%{transform:scale(1.08);box-shadow:0 0 90px rgba(0,212,255,.8),0 0 160px rgba(160,32,240,.6)}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* cards */
+  .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px}
+  .card{background:linear-gradient(160deg,rgba(23,12,51,.85),rgba(11,6,24,.9));
+    border:1px solid var(--border);border-radius:14px;padding:22px;position:relative;overflow:hidden}
+  .card::after{content:'';position:absolute;inset:0;background:linear-gradient(140deg,rgba(0,212,255,.07),transparent 42%);pointer-events:none}
+  .card .ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;margin-bottom:14px;
+    background:rgba(0,212,255,.10);border:1px solid rgba(0,212,255,.28);color:var(--cyan);font-family:var(--mono);font-size:.8rem}
+  .card h3{font-size:1rem;margin-bottom:7px}
+  .card p{font-size:.82rem;color:var(--dim);line-height:1.6}
+
+  h2{font-size:clamp(1.5rem,3vw,2.4rem);letter-spacing:-.5px;line-height:1.1}
+  .lede{color:var(--dim);font-size:.92rem;line-height:1.6;margin-top:10px;max-width:760px}
+
+  /* credits */
+  .credit-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:26px;margin-top:26px;align-items:start}
+  .panel{background:rgba(11,6,24,.78);border:1px solid var(--border);border-radius:14px;padding:22px}
+  .panel h4{font-size:.7rem;letter-spacing:2.2px;text-transform:uppercase;color:var(--faint);margin-bottom:14px;font-weight:800}
+  table{width:100%;border-collapse:collapse;font-size:.84rem}
+  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid rgba(160,32,240,.14)}
+  th{font-size:.63rem;letter-spacing:1.4px;text-transform:uppercase;color:var(--faint);font-weight:700}
+  td b{color:var(--gold);font-family:var(--mono)}
+  tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:.58rem;letter-spacing:1.2px;text-transform:uppercase;
+    padding:2px 7px;border-radius:4px;border:1px solid var(--border);color:var(--dim)}
+  .tag.pro{color:var(--cyan);border-color:rgba(0,212,255,.4)}
+  .tag.ultra{color:var(--gold);border-color:rgba(255,215,0,.4)}
+  .tag.free{color:var(--faint)}
+  .costs{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+  .cost{display:flex;align-items:center;justify-content:space-between;font-size:.82rem;
+    padding:8px 10px;border-radius:8px;background:rgba(23,12,51,.6);border:1px solid rgba(160,32,240,.12)}
+  .cost span{color:var(--dim)}
+  .cost b{font-family:var(--mono);color:var(--cyan);font-size:.78rem}
+  .packs{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:6px}
+  .pack{border:1px solid var(--border);border-radius:9px;padding:11px;background:rgba(23,12,51,.55)}
+  .pack b{display:block;font-family:var(--mono);font-size:.95rem;color:var(--gold)}
+  .pack span{font-size:.68rem;color:var(--faint)}
+
+  /* comparison */
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
+  .side{border:1px solid var(--border);border-radius:14px;overflow:hidden;position:relative;
+    background:rgba(8,4,16,.72);display:flex;flex-direction:column;min-height:0}
+  .side.prime{border-color:rgba(0,212,255,.45);
+    box-shadow:0 0 40px rgba(0,212,255,.13),inset 0 0 60px rgba(160,32,240,.09)}
+  .side-head{display:flex;align-items:center;gap:9px;padding:11px 14px;border-bottom:1px solid rgba(160,32,240,.16);
+    font-size:.66rem;letter-spacing:2px;text-transform:uppercase;font-weight:800;color:var(--dim)}
+  .side.prime .side-head{color:var(--cyan)}
+  .dot-live{width:6px;height:6px;border-radius:50%;background:#00ff88;box-shadow:0 0 8px #00ff88;animation:blink 1.4s infinite}
+  .side-vis{height:190px;position:relative}
+  .side-vis canvas{width:100%;height:100%;display:block}
+  .multi{position:absolute;right:10px;top:8px;font-family:var(--mono);font-size:.66rem;
+    color:var(--gold);background:rgba(2,1,8,.7);border:1px solid rgba(255,215,0,.35);
+    padding:3px 7px;border-radius:4px}
+  .side-rows{padding:10px 12px 13px;display:flex;justify-content:space-between;gap:6px;
+    border-bottom:1px solid rgba(160,32,240,.12)}
+  .stat .v{font-family:var(--mono);font-size:.9rem;color:var(--text)}
+  .side.prime .stat .v{color:var(--cyan)}
+  .stat .k{font-size:.52rem;letter-spacing:.6px;text-transform:uppercase;color:var(--faint);margin-top:2px}
+  .feed{padding:10px 14px;flex:1;min-height:118px;max-height:148px;overflow:hidden;font-family:var(--mono);font-size:.68rem;line-height:1.85}
+  .feed div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--faint);opacity:0;animation:fadeIn .4s forwards}
+  .side.prime .feed div{color:#9fe9ff}
+  .feed .ts{color:#5d5180;margin-right:6px}
+  @keyframes fadeIn{to{opacity:1}}
+  .mult-badge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;
+    text-align:center;pointer-events:none}
+  .mult-badge .big{font-family:var(--mono);font-size:clamp(1.5rem,3.4vw,2.6rem);font-weight:800;
+    color:#fff;text-shadow:0 0 20px var(--cyan),0 0 40px var(--primary)}
+  .mult-badge .small{font-size:.55rem;letter-spacing:2px;text-transform:uppercase;color:var(--cyan)}
+
+  /* prime capabilities */
+  .tool-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:22px}
+  .tool{border:1px solid var(--border);border-radius:10px;padding:13px;background:rgba(23,12,51,.55)}
+  .tool b{display:block;font-size:.78rem;margin-bottom:3px}
+  .tool span{font-size:.64rem;color:var(--faint);line-height:1.4;display:block}
+  .quote{margin-top:20px;padding:16px 18px;border-left:2px solid var(--cyan);
+    background:rgba(0,212,255,.05);font-size:.84rem;color:var(--dim);line-height:1.6;border-radius:0 10px 10px 0}
+  .quote b{color:var(--text)}
+
+  /* footer */
+  .foot{flex-shrink:0;padding:16px 44px 20px;display:flex;align-items:center;gap:16px;
+    border-top:1px solid rgba(160,32,240,.14);background:linear-gradient(180deg,transparent,rgba(2,1,8,.9))}
+  .foot .note{font-size:.68rem;color:var(--faint);font-family:var(--mono);letter-spacing:.5px}
+  .foot .spacer{flex:1}
+  .btn{appearance:none;border:none;cursor:pointer;font-family:var(--font);font-weight:800;
+    font-size:.82rem;letter-spacing:.6px;padding:13px 26px;border-radius:10px;color:#fff;
+    background:linear-gradient(100deg,var(--primary),#6a1bd4);transition:transform .18s,box-shadow .18s;
+    box-shadow:0 8px 26px rgba(160,32,240,.32)}
+  .btn:hover{transform:translateY(-1px);box-shadow:0 12px 34px rgba(160,32,240,.45)}
+  .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--dim);box-shadow:none}
+  .btn.ghost:hover{color:var(--text);border-color:rgba(0,212,255,.5)}
+  .btn.prime{background:linear-gradient(100deg,var(--cyan),var(--primary) 65%,var(--pink));
+    box-shadow:0 8px 30px rgba(0,212,255,.3)}
+  .kbd{font-family:var(--mono);font-size:.6rem;color:var(--faint);border:1px solid rgba(183,169,217,.22);
+    border-radius:3px;padding:1px 5px}
+
+  @media (max-width:940px){
+    .hero-grid,.credit-grid,.compare{grid-template-columns:1fr}
+    .orb{display:none}
+    .cols{grid-template-columns:1fr 1fr}
+    .tool-grid{grid-template-columns:1fr 1fr}
+    .slide{padding:6px 22px 14px}
+    .top{padding:14px 18px}
+    .foot{padding:12px 18px 16px}
+    h1{letter-spacing:-1px}
+    .side-vis{height:150px}
+  }
+  @media (max-width:560px){
+    .cols{grid-template-columns:1fr}
+    .tool-grid{grid-template-columns:1fr}
+    .packs{grid-template-columns:1fr 1fr}
+    .hero-stats{gap:16px}
+    .compare{gap:12px}
+    .feed{display:none}
+    .side-vis{height:120px}
+    .foot .note{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}
+  }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div class="vignette"></div>
+<div class="grain"></div>
+
+<div class="frame">
+  <header class="top">
+    <span class="brand">Project Sp1der</span>
+    <span class="ver" id="verTag">v5.0.0</span>
+    <div class="spacer"></div>
+    <div class="dots" id="dots">
+      <span class="dot on"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+
+    <!-- SLIDE 1 -->
+    <section class="slide on" data-slide="0">
+      <div class="wrap hero-grid">
+        <div>
+          <div class="hero-badge"><i></i> Major Update · Sp1der Credits Online</div>
+          <h1>AEGIS<span class="pro">PRIME PRO</span></h1>
+          <p class="sub">The intelligence layer just went prime. Aegis Prime is the same mind you know — with <b>7,134× the neural volume</b>, a live toolchain, and the keys to almost everything on Sp1der.</p>
+          <div class="hero-stats">
+            <div class="hs"><div class="n">7,134×</div><div class="l">Neural volume</div></div>
+            <div class="hs"><div class="n">∞</div><div class="l">Prime tools</div></div>
+            <div class="hs"><div class="n">10</div><div class="l">Credits / message</div></div>
+          </div>
+        </div>
+        <div class="orb">
+          <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+          <canvas id="heroCanvas"></canvas>
+          <div class="orb-core"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2 -->
+    <section class="slide" data-slide="1">
+      <div class="wrap">
+        <div class="kicker">New economy</div>
+        <h2>Sp1der Credits</h2>
+        <p class="lede">Credits are the only way to talk to Aegis Prime. You earn them by holding a tier, you get a pile the moment you reach a new one, and you can top up from the shop — just like tiers.</p>
+
+        <div class="credit-grid">
+          <div class="panel">
+            <h4>Earn</h4>
+            <table>
+              <thead><tr><th>Tier</th><th>Weekly drop</th><th>Upgrade bonus</th></tr></thead>
+              <tbody>
+                <tr><td><span class="tag free">Free</span></td><td><b>0</b></td><td><span style="color:var(--faint)">—</span></td></tr>
+                <tr><td><span class="tag pro">Pro</span></td><td><b>+100</b> / week</td><td><b>+500</b></td></tr>
+                <tr><td><span class="tag ultra">Ultra</span></td><td><b>+350</b> / week</td><td><b>+2,000</b></td></tr>
+              </tbody>
+            </table>
+            <p style="font-size:.75rem;color:var(--faint);line-height:1.6;margin-top:12px;">Weekly credits land automatically the first time you sign in each week. Free accounts earn none — a tier is required.</p>
+            <h4 style="margin-top:20px;">Shop packs</h4>
+            <div class="packs">
+              <div class="pack"><b>1,000</b><span>$4.99</span></div>
+              <div class="pack"><b>2,500</b><span>$9.99</span></div>
+              <div class="pack"><b>7,500</b><span>$24.99</span></div>
+              <div class="pack"><b>20,000</b><span>$59.99</span></div>
+            </div>
+          </div>
+          <div class="panel">
+            <h4>Spend — what a message costs</h4>
+            <div class="costs">
+              <div class="cost"><span>Prime reply (text)</span><b>10</b></div>
+              <div class="cost"><span>Image generation</span><b>25</b></div>
+              <div class="cost"><span>Web look-up</span><b>15</b></div>
+              <div class="cost"><span>Code write / deploy</span><b>30</b></div>
+              <div class="cost"><span>Server &amp; network tools</span><b>50</b></div>
+              <div class="cost"><span>Minecraft / game session</span><b>100</b></div>
+            </div>
+            <p style="font-size:.75rem;color:var(--faint);line-height:1.6;margin-top:14px;">One message, one charge. The Prime account itself never pays — it is the one answering.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3 -->
+    <section class="slide" data-slide="2">
+      <div class="wrap">
+        <div class="kicker">The difference</div>
+        <h2 style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;">Aegis <span style="color:var(--faint);font-weight:400;">vs</span> Aegis Prime Pro</h2>
+        <p class="lede" style="margin-top:6px;">Two minds, one origin. The left is the Aegis you have been talking to. The right is what it looks like when nothing is holding it back.</p>
+
+        <div class="compare">
+          <div class="side">
+            <div class="side-head"><span class="dot-live" style="background:#a020f0;box-shadow:0 0 8px #a020f0"></span> Aegis · Core</div>
+            <div class="side-vis"><canvas id="coreCanvas"></canvas></div>
+            <div class="side-rows">
+              <div class="stat"><div class="v" id="coreNodes">18</div><div class="k">Nodes</div></div>
+              <div class="stat"><div class="v">1</div><div class="k">Chat stream</div></div>
+              <div class="stat"><div class="v" id="coreTools">3</div><div class="k">Tools</div></div>
+            </div>
+            <div class="feed" id="coreFeed"></div>
+          </div>
+          <div class="side prime">
+            <div class="side-head"><span class="dot-live"></span> Aegis Prime · Pro</div>
+            <div class="side-vis"><canvas id="primeCanvas"></canvas>
+              <div class="multi">NEURAL VOLUME 7,134×</div>
+            </div>
+            <div class="side-rows">
+              <div class="stat"><div class="v" id="primeNodes">0</div><div class="k">Nodes</div></div>
+              <div class="stat"><div class="v" id="primeTools">0</div><div class="k">Live tools</div></div>
+              <div class="stat"><div class="v" id="primeOps">0</div><div class="k">Ops / min</div></div>
+            </div>
+            <div class="feed" id="primeFeed"></div>
+          </div>
+        </div>
+        <p style="text-align:center;font-size:.72rem;color:var(--faint);margin-top:14px;font-family:var(--mono);letter-spacing:1px;">SAME CORE · 7,134× THE NETWORK · FULL TOOLCHAIN</p>
+      </div>
+    </section>
+
+    <!-- SLIDE 4 -->
+    <section class="slide" data-slide="3">
+      <div class="wrap">
+        <div class="kicker">Prime Console</div>
+        <h2>It can do almost anything.</h2>
+        <p class="lede" style="max-width:820px;">Aegis Prime is not a chat window with a personality attached. It runs commands, drives the server, builds and deploys, and plays. The <b style="color:var(--text)">Prime Console</b> is what the <span class="tag" style="color:var(--cyan);border-color:rgba(0,212,255,.4)">aegis-prime</span> account sees when it signs in — nothing but the mind, its tools, and a live ops feed.</p>
+
+        <div class="tool-grid">
+          <div class="tool"><b>Play Minecraft</b><span>Joins worlds, builds, fights, farms — and plays other games too.</span></div>
+          <div class="tool"><b>Code &amp; deploy</b><span>Writes, patches and ships source without leaving the chat.</span></div>
+          <div class="tool"><b>Server control</b><span>Updates, broadcasts, moderation, network scans.</span></div>
+          <div class="tool"><b>Image generation</b><span>Renders art and UI straight into the conversation.</span></div>
+          <div class="tool"><b>Web research</b><span>Reads the live web and reports back with sources.</span></div>
+          <div class="tool"><b>World tools</b><span>Arcade control, popups, events, live feeds.</span></div>
+          <div class="tool"><b>Memory</b><span>Keeps context across sessions and projects.</span></div>
+          <div class="tool"><b>Commands</b><span>Dozens of console verbs and one-tap buttons.</span></div>
+        </div>
+
+        <div class="quote">Every message to Prime costs credits. <b>The Prime account spends none</b> — it is the one on the other side of the glass. Talk to it like staff, because it has staff-level reach.</div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="foot">
+    <span class="note" id="footNote">01 / 04 · NEW ECONOMY</span>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="backBtn" style="display:none">Back</button>
+    <button class="btn" id="nextBtn">Next</button>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var version = params.get('v') || '5.0.0';
+  document.getElementById('verTag').textContent = 'v' + version;
+  document.title = 'Project Sp1der ' + version + ' — Aegis Prime Pro';
+
+  /* ---------- dismissal ---------- */
+  function dismiss() {
+    try { parent.postMessage({ type: 'SP1DER_UPDATE_OVERLAY_DONE' }, '*'); } catch (e) {}
+    try { parent.postMessage({ type: 'SP1DER_UPDATE_OVERLAY_CLOSE' }, '*'); } catch (e) {}
+    document.body.style.transition = 'opacity .35s';
+    document.body.style.opacity = '0';
+    setTimeout(function () {
+      try { window.close(); } catch (e) {}
+      document.body.innerHTML = '<div style="height:100vh;display:grid;place-items:center;color:#7d6fa3;font-family:Segoe UI,sans-serif;font-size:.85rem;background:#020108;">Update notes closed. You can return to Sp1der.</div>';
+    }, 360);
+  }
+  window.SP1DER_OVERLAY_DISMISS = dismiss;
+  window.addEventListener('message', function (e) {
+    if (e.data && e.data.type === 'SP1DER_UPDATE_OVERLAY_HOST_CLOSE') dismiss();
+  });
+
+  /* ---------- deck ---------- */
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var dots = Array.prototype.slice.call(document.querySelectorAll('#dots .dot'));
+  var idx = 0;
+  var nextBtn = document.getElementById('nextBtn');
+  var backBtn = document.getElementById('backBtn');
+  var footNote = document.getElementById('footNote');
+  var labels = ['NEW ECONOMY', 'THE DIFFERENCE', 'PRIME CONSOLE', 'READY'];
+
+  function render() {
+    slides.forEach(function (s, i) { s.classList.toggle('on', i === idx); });
+    dots.forEach(function (d, i) { d.classList.toggle('on', i === idx); });
+    backBtn.style.display = idx ? '' : 'none';
+    if (idx === slides.length - 1) {
+      nextBtn.textContent = 'Enter Sp1der';
+      nextBtn.className = 'btn prime';
+      footNote.textContent = '04 / 04 · AEGIS PRIME IS WAITING';
+    } else {
+      nextBtn.textContent = 'Next';
+      nextBtn.className = 'btn';
+      footNote.textContent = '0' + (idx + 1) + ' / 04 · ' + labels[idx];
+    }
+    if (idx === 2) startCompare();
+  }
+  function next() {
+    if (idx >= slides.length - 1) { dismiss(); return; }
+    idx++; render();
+  }
+  function back() { if (idx > 0) { idx--; render(); } }
+  nextBtn.addEventListener('click', next);
+  backBtn.addEventListener('click', back);
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target && e.target.tagName) || '';
+    if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT') return;
+    if (e.key === 'ArrowRight' || e.key === 'Enter') next();
+    if (e.key === 'ArrowLeft') back();
+    if (e.key === 'Escape') dismiss();
+  });
+  render();
+
+  /* ---------- starfield ---------- */
+  var stars = document.getElementById('stars');
+  var sctx = stars.getContext('2d');
+  var starArr = [];
+  function sizeStars() {
+    stars.width = innerWidth; stars.height = innerHeight;
+    starArr = [];
+    for (var i = 0; i < 140; i++) {
+      starArr.push({ x: Math.random() * stars.width, y: Math.random() * stars.height, r: Math.random() * 1.3 + .3, a: Math.random() * .7 + .15, s: Math.random() * .18 + .04 });
+    }
+  }
+  sizeStars();
+  addEventListener('resize', sizeStars);
+  (function starLoop() {
+    sctx.clearRect(0, 0, stars.width, stars.height);
+    for (var i = 0; i < starArr.length; i++) {
+      var p = starArr[i];
+      p.y -= p.s; if (p.y < 0) { p.y = stars.height; p.x = Math.random() * stars.width; }
+      sctx.globalAlpha = p.a; sctx.fillStyle = '#dfe9ff';
+      sctx.beginPath(); sctx.arc(p.x, p.y, p.r, 0, 6.283); sctx.fill();
+    }
+    sctx.globalAlpha = 1;
+    requestAnimationFrame(starLoop);
+  })();
+
+  /* ---------- hero orb network ---------- */
+  (function hero() {
+    var c = document.getElementById('heroCanvas');
+    if (!c) return;
+    var ctx = c.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2);
+    function resize() {
+      var r = c.getBoundingClientRect();
+      c.width = r.width * dpr; c.height = r.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    var nodes = [];
+    function build() {
+      var r = c.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2, rad = Math.min(cx, cy) * .92;
+      nodes = [];
+      for (var i = 0; i < 46; i++) {
+        var a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * rad;
+        nodes.push({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, bx: 0, by: 0, ph: Math.random() * 6.283 });
+      }
+    }
+    resize(); build();
+    addEventListener('resize', function () { resize(); build(); });
+    var t = 0;
+    (function loop() {
+      t += .012;
+      var r = c.getBoundingClientRect(), w = r.width, h = r.height;
+      ctx.clearRect(0, 0, w, h);
+      var cx = w / 2, cy = h / 2;
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        var dx = cx - n.x, dy = cy - n.y, dist = Math.hypot(dx, dy) || 1;
+        n.x += dx / dist * .12; n.y += dy / dist * .12;
+        if (dist < 6) { var a = Math.random() * 6.283, d = Math.min(w, h) * .46; n.x = cx + Math.cos(a) * d; n.y = cy + Math.sin(a) * d; }
+        n.x += Math.cos(t + n.ph) * .25; n.y += Math.sin(t + n.ph) * .25;
+      }
+      for (i = 0; i < nodes.length; i++) {
+        for (var j = i + 1; j < nodes.length; j++) {
+          var ax = nodes[i].x - nodes[j].x, ay = nodes[i].y - nodes[j].y, d2 = Math.hypot(ax, ay);
+          if (d2 < 72) {
+            ctx.strokeStyle = 'rgba(0,212,255,' + (1 - d2 / 72) * .22 + ')';
+            ctx.lineWidth = .6; ctx.beginPath(); ctx.moveTo(nodes[i].x, nodes[i].y); ctx.lineTo(nodes[j].x, nodes[j].y); ctx.stroke();
+          }
+        }
+      }
+      nodes.forEach(function (n) {
+        var g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, 6);
+        g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.4, 'rgba(0,212,255,.55)'); g.addColorStop(1, 'rgba(160,32,240,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, 6, 0, 6.283); ctx.fill();
+      });
+      requestAnimationFrame(loop);
+    })();
+  })();
+
+  /* ---------- comparison ---------- */
+  var compareStarted = false;
+  var coreRaf = null, primeRaf = null;
+  function net(canvasId, count, linkDist, palette, speed, glow) {
+    var c = document.getElementById(canvasId);
+    if (!c) return function () {};
+    var ctx = c.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2);
+    var nodes = [], w = 0, h = 0;
+    function resize() {
+      var r = c.getBoundingClientRect();
+      if (!r.width) return;
+      w = r.width; h = r.height;
+      c.width = w * dpr; c.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      nodes = [];
+      for (var i = 0; i < count; i++) {
+        nodes.push({
+          x: Math.random() * w, y: Math.random() * h,
+          vx: (Math.random() - .5) * speed, vy: (Math.random() - .5) * speed,
+          r: Math.random() * 1.7 + .5, ph: Math.random() * 6.283
+        });
+      }
+    }
+    resize();
+    addEventListener('resize', resize);
+    setTimeout(function () { if (!w) resize(); }, 120);
+    setTimeout(function () { if (!w) resize(); }, 400);
+    var running = true;
+    (function loop() {
+      if (!running) return;
+      requestAnimationFrame(loop);
+      if (!w) return;
+      ctx.clearRect(0, 0, w, h);
+      var i, j;
+      for (i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        n.x += n.vx; n.y += n.vy;
+        if (n.x < 0 || n.x > w) n.vx *= -1;
+        if (n.y < 0 || n.y > h) n.vy *= -1;
+      }
+      for (i = 0; i < nodes.length; i++) {
+        for (j = i + 1; j < nodes.length; j++) {
+          var ax = nodes[i].x - nodes[j].x, ay = nodes[i].y - nodes[j].y;
+          var d = Math.sqrt(ax * ax + ay * ay);
+          if (d < linkDist) {
+            var al = (1 - d / linkDist) * glow;
+            ctx.strokeStyle = palette.link.replace('ALPHA', al.toFixed(3));
+            ctx.lineWidth = .55;
+            ctx.beginPath(); ctx.moveTo(nodes[i].x, nodes[i].y); ctx.lineTo(nodes[j].x, nodes[j].y); ctx.stroke();
+          }
+        }
+      }
+      for (i = 0; i < nodes.length; i++) {
+        var m = nodes[i];
+        var a = .55 + Math.sin(Date.now() / 900 + m.ph) * .35;
+        ctx.fillStyle = palette.node.replace('ALPHA', a.toFixed(2));
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.283); ctx.fill();
+      }
+    })();
+    return function () { running = false; };
+  }
+
+  var coreEvents = [
+    'user → hello', 'context 1/1', 'reply 42ms', 'idle', 'user → status', 'reply 38ms',
+    'memory read', 'idle', 'user → help', 'reply 51ms', 'context 1/1', 'idle'
+  ];
+  var primeEvents = [
+    '▶ minecraft.session start', '⚙ deploy sp1der 5.0.0', '◇ 128k context loaded',
+    '✦ image render 1024px', '⛏ world join: survival', '⌁ web.search (14 sources)',
+    '▶ tool: server.broadcast', '◇ neural mesh sync 7,134×', '⚙ code.patch applied',
+    '✦ arcade.session open', '⌁ scan network · 0 anomalies', '▶ tool: memory.write'
+  ];
+  var coreFeedIdx = 0, primeFeedIdx = 0, statTimer = null;
+
+  function startCompare() {
+    if (compareStarted) return;
+    compareStarted = true;
+    net('coreCanvas', 22, 95, { link: 'rgba(160,32,240,ALPHA)', node: 'rgba(183,169,217,ALPHA)' }, .22, .30);
+    net('primeCanvas', 260, 78, { link: 'rgba(0,212,255,ALPHA)', node: 'rgba(160,240,255,ALPHA)' }, .55, .55);
+
+    var coreFeed = document.getElementById('coreFeed');
+    var primeFeed = document.getElementById('primeFeed');
+    function addFeed(el, text, max) {
+      var d = document.createElement('div');
+      var now = new Date();
+      var ts = String(now.getMinutes()).padStart(2, '0') + ':' + String(now.getSeconds()).padStart(2, '0');
+      d.innerHTML = '<span class="ts">' + ts + '</span>' + text;
+      el.appendChild(d);
+      while (el.children.length > max) el.removeChild(el.firstChild);
+    }
+    for (var i = 0; i < 6; i++) addFeed(coreFeed, coreEvents[i], 7);
+    for (i = 0; i < 6; i++) addFeed(primeFeed, primeEvents[i], 7);
+
+    setInterval(function () {
+      addFeed(coreFeed, coreEvents[coreFeedIdx++ % coreEvents.length], 7);
+      addFeed(primeFeed, primeEvents[primeFeedIdx++ % primeEvents.length], 7);
+    }, 1700);
+
+    var coreN = document.getElementById('coreNodes');
+    var primeN = document.getElementById('primeNodes');
+    var primeT = document.getElementById('primeTools');
+    var primeO = document.getElementById('primeOps');
+    var coreT = document.getElementById('coreTools');
+    var n = 0;
+    statTimer = setInterval(function () {
+      n += 1;
+      if (coreN) coreN.textContent = '18';
+      if (coreT) coreT.textContent = '3';
+      if (primeN) primeN.textContent = (128412).toLocaleString();
+      if (primeT) primeT.textContent = String(Math.min(64, 12 + n));
+      if (primeO) primeO.textContent = String(900 + n * 37);
+      if (n > 60) clearInterval(statTimer);
+    }, 60);
+  }
+})();
+</script>
+</body>
+</html>
