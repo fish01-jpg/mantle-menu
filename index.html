@@ -11788,7 +11788,9 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         primeMode: false, mode: 'text', msgs: [], unsubUser: null, unsubMsgs: null,
         unsubUpdate: null, tourStep: 0, tourActive: false, tourKeyDown: null,
         compareOpen: false, updateShownFor: null, lastGrantCheck: 0, lastGrantUid: '',
-        sending: false, bootedOverlay: false, activePanel: ''
+        sending: false, bootedOverlay: false, activePanel: '',
+        threads: [], activeThread: '', threadQuery: '', seen: {}, draft: '',
+        queueNoticeOpen: false, consoleListOpen: false
     };
 
     var $ = function (id) { return document.getElementById(id); };
@@ -11847,6 +11849,63 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
     }
     function rank(t) { return t === 'ultra' ? 2 : t === 'pro' ? 1 : 0; }
     function isPrimeAccount() { return S.role === 'aegis-prime'; }
+    var AI_NAME = 'Aegis Prime';
+
+    function isAiMsg(m) {
+        if (!m) return false;
+        return String(m.role || '').toLowerCase() === 'aegis-prime' || String(m.username || '') === AI_NAME;
+    }
+    function threadOf(m) {
+        if (!m) return '';
+        if (m.primeThread) return String(m.primeThread);
+        return isAiMsg(m) ? '' : String(m.uid || '');
+    }
+    function seenKey() { return 'sp1der_prime_seen_' + (S.user ? S.user.uid : 'guest'); }
+    function loadSeen() {
+        try { S.seen = JSON.parse(localStorage.getItem(seenKey()) || '{}') || {}; } catch (e) { S.seen = {}; }
+    }
+    function markSeen(uid) {
+        if (!uid) return;
+        S.seen[uid] = Date.now();
+        try { localStorage.setItem(seenKey(), JSON.stringify(S.seen)); } catch (e) {}
+    }
+    function noticeKey() { return 'sp1der_prime_queue_notice_' + (S.user ? S.user.uid : 'guest'); }
+    function myThread() { return S.user ? S.user.uid : ''; }
+    function threadMessages(uid) {
+        return S.msgs.filter(function (m) { return threadOf(m) === uid; });
+    }
+    function buildThreads() {
+        var map = {}, list = [];
+        S.msgs.forEach(function (m) {
+            var t = threadOf(m);
+            if (!t) return;
+            var rec = map[t];
+            if (!rec) { rec = map[t] = { uid: t, name: '', avatar: '', last: null, count: 0, userMsgs: 0 }; }
+            rec.count++;
+            if (!isAiMsg(m)) {
+                rec.userMsgs++;
+                if (!rec.name) rec.name = m.displayName || m.username || 'Member';
+            }
+            if (!rec.last || msOf(m.timestamp) >= msOf(rec.last.timestamp)) rec.last = m;
+        });
+        Object.keys(map).forEach(function (k) {
+            var r = map[k];
+            if (!r.name) r.name = r.last && !isAiMsg(r.last) ? (r.last.displayName || r.last.username || 'Member') : 'Member';
+            r.waiting = !!(r.last && !isAiMsg(r.last));
+            r.lastFromAI = !!(r.last && isAiMsg(r.last));
+            var seenAt = num(S.seen[r.uid]);
+            r.unread = S.msgs.filter(function (m) {
+                return threadOf(m) === r.uid && !isAiMsg(m) && (!seenAt || msOf(m.timestamp) > seenAt);
+            }).length;
+            list.push(r);
+        });
+        list.sort(function (a, b) { return msOf(b.last && b.last.timestamp) - msOf(a.last && a.last.timestamp); });
+        S.threads = list;
+        return list;
+    }
+    function waitingCount() {
+        return (S.threads || []).filter(function (t) { return t.waiting; }).length;
+    }
     function isAdmin() {
         try { if (typeof window.hasCapability === 'function' && window.hasCapability('management')) return true; } catch (e) {}
         try { if (typeof window.isAdminPanelEmail === 'function' && S.user && window.isAdminPanelEmail(S.user.email)) return true; } catch (e) {}
@@ -11886,85 +11945,163 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         #primeNav.pp-nav-prime{background:linear-gradient(90deg,rgba(0,212,255,.14),rgba(160,32,240,.16));border:1px solid rgba(0,212,255,.35)}
         #primeNav::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(180deg,var(--pp-cyan),var(--primary));opacity:.7}
 
-        /* prime panel */
-        #panel-prime{background:radial-gradient(ellipse at 70% -10%,rgba(160,32,240,.16),transparent 55%),radial-gradient(ellipse at 10% 110%,rgba(0,212,255,.10),transparent 50%)}
-        .pp-wrap{display:flex;flex-direction:column;height:100%;min-height:0}
-        .pp-head{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--border);flex-shrink:0;background:rgba(11,6,24,.55);backdrop-filter:blur(8px);flex-wrap:wrap}
-        .pp-title{font-size:1.02rem;font-weight:800;letter-spacing:.5px;display:flex;align-items:baseline;gap:8px}
-        .pp-title .pp-pro{font-size:.62rem;letter-spacing:2.5px;font-weight:800;padding:3px 7px;border-radius:4px;background:linear-gradient(90deg,var(--pp-cyan),var(--primary) 60%,#ff2d95);color:#04030a}
-        .pp-sub{font-size:.68rem;color:var(--text-faint);letter-spacing:.4px;margin-top:2px}
-        .pp-head .pp-spacer{flex:1}
-        .pp-chipbtn{appearance:none;border:1px solid var(--border);background:rgba(23,12,51,.65);color:var(--text-dim);font:600 .7rem var(--font);padding:7px 12px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.18s}
+        /* ===================== PRIME UI (5.1) ===================== */
+        #panel-prime{background:radial-gradient(ellipse at 72% -12%,rgba(160,32,240,.18),transparent 56%),radial-gradient(ellipse at 8% 112%,rgba(0,212,255,.10),transparent 52%)}
+        .pp-wrap{display:flex;flex-direction:column;height:100%;min-height:0;font-family:var(--font)}
+        .pp-head{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);flex-shrink:0;background:linear-gradient(180deg,rgba(16,9,32,.92),rgba(11,6,24,.62));backdrop-filter:blur(10px);flex-wrap:wrap}
+        .pp-head .pp-avatar{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font:800 .72rem var(--font-mono);color:#04030a;background:conic-gradient(from 210deg,#00d4ff,#a020f0,#ff2d95,#00d4ff);box-shadow:0 0 22px rgba(0,212,255,.35);flex-shrink:0}
+        .pp-id{min-width:0}
+        .pp-name{font-size:.98rem;font-weight:800;letter-spacing:.2px;display:flex;align-items:center;gap:7px}
+        .pp-name .pp-pro{font-size:.52rem;letter-spacing:2px;font-weight:800;padding:2px 6px;border-radius:4px;background:linear-gradient(90deg,var(--pp-cyan),var(--primary) 60%,#ff2d95);color:#04030a}
+        .pp-status{display:flex;align-items:center;gap:6px;font-size:.66rem;color:var(--text-faint);margin-top:2px}
+        .pp-status .pp-dot{width:6px;height:6px;border-radius:50%;background:#00ff88;box-shadow:0 0 8px #00ff88;flex-shrink:0}
+        .pp-status.busy .pp-dot{background:var(--pp-gold);box-shadow:0 0 8px var(--pp-gold)}
+        .pp-spacer{flex:1}
+        .pp-chipbtn{appearance:none;border:1px solid var(--border);background:rgba(23,12,51,.7);color:var(--text-dim);font:600 .7rem var(--font);padding:7px 11px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.16s;white-space:nowrap}
         .pp-chipbtn:hover{color:var(--text);border-color:rgba(0,212,255,.5);transform:translateY(-1px)}
-        .pp-chipbtn.gold{color:var(--pp-gold);border-color:rgba(255,215,0,.4)}
-        .pp-body{display:flex;flex:1;min-height:0}
-        .pp-tools{width:244px;flex-shrink:0;border-right:1px solid var(--border);overflow-y:auto;padding:12px 10px;background:rgba(8,4,16,.55)}
+        .pp-chipbtn.gold{color:var(--pp-gold);border-color:rgba(255,215,0,.42)}
+        .pp-chipbtn .pp-gem{width:8px;height:8px;transform:rotate(45deg);background:linear-gradient(135deg,#fff3b0,#ffd700);border-radius:2px;flex-shrink:0}
+        .pp-body{display:flex;flex:1;min-height:0;position:relative}
+        .pp-tools{width:238px;flex-shrink:0;border-right:1px solid var(--border);overflow-y:auto;padding:12px 9px;background:rgba(8,4,16,.5)}
         .pp-tools::-webkit-scrollbar{width:6px}.pp-tools::-webkit-scrollbar-thumb{background:rgba(160,32,240,.3);border-radius:3px}
-        .pp-tgroup{margin-bottom:14px}
-        .pp-tgroup h5{font-size:.56rem;letter-spacing:2px;text-transform:uppercase;color:var(--text-faint);font-weight:800;margin:0 6px 6px}
-        .pp-tool{display:flex;flex-direction:column;gap:1px;width:100%;text-align:left;appearance:none;cursor:pointer;
-            border:1px solid transparent;background:transparent;color:var(--text-dim);border-radius:8px;padding:7px 8px;transition:.16s;font-family:var(--font)}
+        .pp-tgroup{margin-bottom:13px}
+        .pp-tgroup h5{font-size:.55rem;letter-spacing:2px;text-transform:uppercase;color:var(--text-faint);font-weight:800;margin:0 6px 6px}
+        .pp-tool{display:flex;flex-direction:column;gap:1px;width:100%;text-align:left;appearance:none;cursor:pointer;border:1px solid transparent;background:transparent;color:var(--text-dim);border-radius:8px;padding:7px 8px;transition:.15s;font-family:var(--font)}
         .pp-tool:hover{background:rgba(160,32,240,.12);border-color:rgba(160,32,240,.25);color:var(--text)}
         .pp-tool.on{background:linear-gradient(90deg,rgba(0,212,255,.14),rgba(160,32,240,.14));border-color:rgba(0,212,255,.4);color:#e8fbff}
-        .pp-tool b{font-size:.74rem;font-weight:700;display:flex;justify-content:space-between;gap:6px;align-items:center}
-        .pp-tool small{font-size:.6rem;color:var(--text-faint);line-height:1.35}
-        .pp-tool .pp-c{font-family:var(--font-mono);font-size:.56rem;color:var(--pp-gold);opacity:.8}
+        .pp-tool b{font-size:.73rem;font-weight:700;display:flex;justify-content:space-between;gap:6px;align-items:center}
+        .pp-tool small{font-size:.59rem;color:var(--text-faint);line-height:1.35}
+        .pp-tool .pp-c{font-family:var(--font-mono);font-size:.55rem;color:var(--pp-gold);opacity:.8}
         .pp-tool.on .pp-c{color:var(--pp-cyan)}
 
         .pp-main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
-        .pp-feed{flex:1;overflow-y:auto;padding:20px 22px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
+        .pp-feed{flex:1;overflow-y:auto;padding:20px 20px 8px;display:flex;flex-direction:column;gap:12px;min-height:0}
+        .pp-console .pp-feed>:first-child{margin-top:auto}
+        .pp-dm .pp-feed{padding-left:max(20px,calc((100% - 860px)/2));padding-right:max(20px,calc((100% - 860px)/2))}
         .pp-feed::-webkit-scrollbar{width:8px}.pp-feed::-webkit-scrollbar-thumb{background:rgba(160,32,240,.3);border-radius:4px}
-        .pp-intro{border:1px solid rgba(0,212,255,.28);border-radius:12px;padding:16px 18px;background:linear-gradient(140deg,rgba(0,212,255,.08),rgba(160,32,240,.08) 55%,transparent);position:relative;overflow:hidden}
-        .pp-intro::after{content:'';position:absolute;right:-40px;top:-40px;width:140px;height:140px;border-radius:50%;border:1px solid rgba(0,212,255,.18)}
-        .pp-intro .pp-k{font-family:var(--font-mono);font-size:.56rem;letter-spacing:2.5px;color:var(--pp-cyan);margin-bottom:7px}
-        .pp-intro h3{margin:0 0 6px;font-size:.98rem;letter-spacing:.2px}
-        .pp-intro p{margin:0;font-size:.78rem;line-height:1.6;color:var(--text-dim)}
-        .pp-intro .pp-bullets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-        .pp-intro .pp-bullets span{font-size:.6rem;letter-spacing:.6px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);color:var(--text-dim);background:rgba(2,1,8,.4)}
+        .pp-day{align-self:center;font:700 .54rem var(--font-mono);letter-spacing:1.6px;color:var(--text-faint);background:rgba(2,1,8,.55);border:1px solid var(--border);padding:3px 10px;border-radius:999px;margin:2px 0 4px}
+        .pp-intro{max-width:620px;border:1px solid rgba(0,212,255,.24);border-radius:14px;padding:15px 17px;background:linear-gradient(140deg,rgba(0,212,255,.07),rgba(160,32,240,.09) 55%,transparent)}
+        .pp-k{font-family:var(--font-mono);font-size:.55rem;letter-spacing:2.5px;color:var(--pp-cyan);margin-bottom:6px}
+        .pp-intro .pp-k{font-family:var(--font-mono);font-size:.55rem;letter-spacing:2.5px;color:var(--pp-cyan);margin-bottom:6px}
+        .pp-intro h3{margin:0 0 5px;font-size:.96rem;letter-spacing:.2px}
+        .pp-intro p{margin:0;font-size:.77rem;line-height:1.6;color:var(--text-dim)}
+        .pp-bullets{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+        .pp-bullets span{font-size:.59rem;letter-spacing:.5px;padding:3px 8px;border-radius:999px;border:1px solid var(--border);color:var(--text-dim);background:rgba(2,1,8,.4)}
 
-        .pp-msg{display:flex;gap:11px;max-width:min(760px,94%);animation:ppIn .25s ease}
-        @keyframes ppIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+        .pp-msg{display:flex;gap:10px;max-width:min(680px,92%);animation:ppIn .22s ease}
+        @keyframes ppIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
         .pp-msg.me{align-self:flex-end;flex-direction:row-reverse}
-        .pp-av{width:30px;height:30px;border-radius:9px;flex-shrink:0;display:grid;place-items:center;font-size:.66rem;font-weight:800;color:#04030a;background:linear-gradient(135deg,#b7a9d9,#7d6fa3)}
-        .pp-msg.ai .pp-av{background:conic-gradient(from 220deg,#00d4ff,#a020f0,#ff2d95,#00d4ff);color:#04030a;box-shadow:0 0 16px rgba(0,212,255,.45)}
+        .pp-msg+.pp-msg{margin-top:-4px}
+        .pp-av{width:28px;height:28px;border-radius:9px;flex-shrink:0;display:grid;place-items:center;font-size:.62rem;font-weight:800;color:#04030a;background:linear-gradient(135deg,#b7a9d9,#7d6fa3);margin-top:2px}
+        .pp-msg.ai .pp-av{background:conic-gradient(from 220deg,#00d4ff,#a020f0,#ff2d95,#00d4ff);box-shadow:0 0 14px rgba(0,212,255,.4)}
         .pp-msg.me .pp-av{background:linear-gradient(135deg,#a020f0,#5b10a8);color:#fff}
-        .pp-bubble{min-width:0;border:1px solid var(--border);background:rgba(15,8,35,.72);border-radius:12px;padding:9px 13px 11px}
-        .pp-msg.ai .pp-bubble{border-color:rgba(0,212,255,.24);background:linear-gradient(150deg,rgba(0,40,60,.35),rgba(23,12,51,.72))}
-        .pp-msg.me .pp-bubble{border-color:rgba(160,32,240,.45);background:linear-gradient(150deg,rgba(80,20,140,.35),rgba(23,12,51,.72))}
-        .pp-meta{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-bottom:3px}
-        .pp-meta b{font-size:.7rem;letter-spacing:.3px}
-        .pp-meta .pp-tag{font-size:.5rem;font-weight:800;letter-spacing:1.2px;padding:1px 5px;border-radius:3px;background:linear-gradient(90deg,var(--pp-cyan),var(--primary));color:#04030a}
-        .pp-meta time{font-size:.58rem;color:var(--text-faint);font-family:var(--font-mono)}
-        .pp-meta .pp-cost{margin-left:auto;font-family:var(--font-mono);font-size:.56rem;color:var(--pp-gold);opacity:.85}
-        .pp-text{font-size:.82rem;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
-        .pp-typing{display:flex;align-items:center;gap:8px;font-size:.66rem;color:var(--pp-cyan);padding:0 22px 6px;height:0;overflow:hidden;opacity:0;transition:.2s}
-        .pp-typing.on{height:18px;opacity:1}
+        .pp-bubble{min-width:0;border:1px solid var(--border);background:rgba(15,8,35,.75);border-radius:13px;padding:8px 12px 10px}
+        .pp-msg.ai .pp-bubble{border-color:rgba(0,212,255,.24);background:rgba(8,46,68,.5)}
+        .pp-msg.me .pp-bubble{border-color:rgba(160,32,240,.42);background:rgba(92,30,160,.28)}
+        .pp-meta{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-bottom:2px}
+        .pp-meta b{font-size:.68rem;letter-spacing:.3px}
+        .pp-meta .pp-tag{font-size:.48rem;font-weight:800;letter-spacing:1.2px;padding:1px 5px;border-radius:3px;background:linear-gradient(90deg,var(--pp-cyan),var(--primary));color:#04030a}
+        .pp-meta time{font-size:.56rem;color:var(--text-faint);font-family:var(--font-mono)}
+        .pp-meta .pp-cost{margin-left:auto;font-family:var(--font-mono);font-size:.54rem;color:var(--pp-gold);opacity:.85}
+        .pp-text{font-size:.81rem;line-height:1.58;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+
+        .pp-queuebar{flex-shrink:0;padding:0 18px}
+        .pp-queuebar .pp-qin{display:none;align-items:center;gap:8px;font-size:.66rem;color:var(--pp-gold);background:rgba(255,215,0,.07);border:1px solid rgba(255,215,0,.28);border-radius:9px;padding:7px 11px;margin-bottom:6px}
+        .pp-queuebar.on .pp-qin{display:flex}
+        .pp-queuebar .pp-qdot{width:6px;height:6px;border-radius:50%;background:var(--pp-gold);animation:ppPulse 1.6s infinite}
+        @keyframes ppPulse{0%,100%{opacity:.35}50%{opacity:1}}
+        .pp-typing{display:flex;align-items:center;gap:8px;font-size:.65rem;color:var(--pp-cyan);padding:0 20px;height:0;overflow:hidden;opacity:0;transition:.18s}
+        .pp-typing.on{height:20px;opacity:1}
         .pp-typing i{width:5px;height:5px;border-radius:50%;background:var(--pp-cyan);animation:ppDot 1.2s infinite}
         .pp-typing i:nth-child(2){animation-delay:.15s}.pp-typing i:nth-child(3){animation-delay:.3s}
         @keyframes ppDot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
 
-        .pp-composer{flex-shrink:0;border-top:1px solid var(--border);padding:12px 16px 14px;background:rgba(11,6,24,.65)}
-        .pp-inputrow{display:flex;gap:9px;align-items:flex-end}
-        .pp-input{flex:1;resize:none;min-height:44px;max-height:140px;background:rgba(2,1,8,.6);border:1px solid var(--border);border-radius:11px;padding:11px 13px;color:var(--text);font:.84rem/1.5 var(--font);outline:none;transition:.18s}
+        .pp-composer{flex-shrink:0;border-top:1px solid var(--border);padding:11px 15px 12px;background:rgba(11,6,24,.62)}
+        .pp-inputrow{display:flex;gap:8px;align-items:flex-end}
+        .pp-plus{appearance:none;width:40px;height:40px;border-radius:10px;border:1px solid var(--border);background:rgba(2,1,8,.5);color:var(--text-dim);cursor:pointer;font-size:1rem;line-height:1;flex-shrink:0}
+        .pp-plus:hover{color:var(--pp-cyan);border-color:rgba(0,212,255,.45)}
+        .pp-input{flex:1;resize:none;min-height:40px;max-height:140px;background:rgba(2,1,8,.6);border:1px solid var(--border);border-radius:11px;padding:10px 12px;color:var(--text);font:.83rem/1.5 var(--font);outline:none;transition:.16s}
         .pp-input:focus{border-color:rgba(0,212,255,.55);box-shadow:0 0 0 3px rgba(0,212,255,.08)}
-        .pp-send{appearance:none;border:none;cursor:pointer;border-radius:11px;padding:0 20px;height:44px;font:800 .78rem var(--font);color:#04030a;background:linear-gradient(100deg,var(--pp-cyan),var(--primary) 75%);box-shadow:0 6px 22px rgba(0,212,255,.28);transition:.18s}
-        .pp-send:hover{transform:translateY(-1px);box-shadow:0 9px 28px rgba(0,212,255,.4)}
-        .pp-send:disabled{opacity:.55;cursor:default;transform:none}
-        .pp-costline{display:flex;align-items:center;gap:8px;font-size:.62rem;color:var(--text-faint);margin-top:7px;flex-wrap:wrap}
+        .pp-send{appearance:none;border:none;cursor:pointer;border-radius:11px;padding:0 18px;height:40px;font:800 .76rem var(--font);color:#04030a;background:linear-gradient(100deg,var(--pp-cyan),var(--primary) 78%);box-shadow:0 6px 20px rgba(0,212,255,.26);transition:.16s}
+        .pp-send:hover{transform:translateY(-1px)}
+        .pp-send:disabled{opacity:.5;cursor:default;transform:none}
+        .pp-costline{display:flex;align-items:center;gap:7px;font-size:.61rem;color:var(--text-faint);margin-top:6px;flex-wrap:wrap}
         .pp-costline b{color:var(--pp-gold);font-family:var(--font-mono)}
         .pp-costline .pp-live{color:#00ff88}
         .pp-costline .pp-warn{color:#ff8fc4}
 
-        /* prime console mode */
-        body.prime-console #navList .nav-item{display:none!important}
-        body.prime-console #primeNav{display:flex!important}
-        body.prime-console #navList .nav-divider{display:none}
-        body.prime-console #accountChatActions{display:none!important}
-        body.prime-console #notifBellBtn,body.prime-console #aboutBlankBtn,body.prime-console #globalFullscreenBtn,body.prime-console #updateProgressBtn,body.prime-console #primeCreditsChip{display:none!important}
+        /* ---------- console ---------- */
+        body.prime-console #appShell{display:block!important}
+        body.prime-console #sidebar,body.prime-console .topbar,body.prime-console #siteBanner,body.prime-console #notifDropdown,body.prime-console #primeCreditsChip{display:none!important}
+        body.prime-console #sp1derFeedbackLauncher,body.prime-console .hx-hint{display:none!important}
+        body.prime-console #contentArea{padding:0!important;margin:0!important;height:100vh!important;max-height:100vh!important;overflow:hidden!important;border:none!important}
         body.prime-console .panel{display:none!important}
-        body.prime-console #panel-prime{display:flex!important;opacity:1!important;position:absolute!important;inset:0!important}
-        body.prime-console #topbarTitle{color:var(--pp-cyan);letter-spacing:1px}
-        body.prime-console .sidebar-header .sidebar-logo{color:var(--pp-cyan)}
+        body.prime-console #panel-prime{display:flex!important;position:fixed!important;inset:0!important;z-index:9990!important;opacity:1!important;padding:0!important}
+        .pp-console{background:radial-gradient(ellipse at 18% -10%,rgba(255,215,0,.06),transparent 42%),radial-gradient(ellipse at 90% 0%,rgba(160,32,240,.14),transparent 50%),#07040e}
+        .pp-cbar{display:flex;align-items:center;gap:12px;padding:0 16px;height:56px;border-bottom:1px solid rgba(255,215,0,.18);background:rgba(6,4,12,.9);flex-shrink:0}
+        .pp-clogo{display:flex;align-items:baseline;gap:8px;font-family:var(--font-mono);font-size:.74rem;letter-spacing:2.4px;color:var(--pp-gold)}
+        .pp-clogo em{font-style:normal;font-size:.5rem;letter-spacing:1.6px;color:var(--text-faint)}
+        .pp-waitpill{font:800 .58rem var(--font-mono);letter-spacing:1.2px;padding:4px 9px;border-radius:999px;border:1px solid rgba(255,215,0,.35);color:var(--pp-gold);background:rgba(255,215,0,.08)}
+        .pp-waitpill.zero{border-color:var(--border);color:var(--text-faint);background:transparent}
+        .pp-search{background:rgba(2,1,8,.6);border:1px solid var(--border);border-radius:9px;color:var(--text);font:.72rem var(--font);padding:7px 11px;width:190px;outline:none}
+        .pp-search:focus{border-color:rgba(0,212,255,.45)}
+        .pp-cgrid{display:grid;grid-template-columns:270px 1fr;flex:1;min-height:0;position:relative}
+        .pp-threads{border-right:1px solid var(--border);overflow-y:auto;background:rgba(4,2,10,.55);padding:8px}
+        .pp-threads::-webkit-scrollbar{width:6px}.pp-threads::-webkit-scrollbar-thumb{background:rgba(255,215,0,.22);border-radius:3px}
+        .pp-th{display:flex;gap:9px;align-items:flex-start;width:100%;text-align:left;appearance:none;cursor:pointer;border:1px solid transparent;background:transparent;border-radius:10px;padding:9px;transition:.14s;font-family:var(--font)}
+        .pp-th:hover{background:rgba(255,215,0,.05);border-color:rgba(255,215,0,.18)}
+        .pp-th.on{background:linear-gradient(90deg,rgba(255,215,0,.09),rgba(160,32,240,.10));border-color:rgba(255,215,0,.35)}
+        .pp-th .pp-tav{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font:800 .62rem var(--font);flex-shrink:0;background:linear-gradient(135deg,#4b3b6b,#2a2140);color:#e8ddff}
+        .pp-th.wait .pp-tav{background:conic-gradient(from 200deg,#ffd700,#a020f0,#ffd700);color:#0a0610}
+        .pp-th .pp-tb{flex:1;min-width:0}
+        .pp-th .pp-tn{display:flex;align-items:baseline;gap:6px;font-size:.74rem;font-weight:700;color:var(--text)}
+        .pp-th .pp-tn time{margin-left:auto;font:600 .55rem var(--font-mono);color:var(--text-faint)}
+        .pp-th .pp-tp{font-size:.65rem;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+        .pp-th .pp-un{font:800 .5rem var(--font-mono);background:var(--pp-gold);color:#0a0610;border-radius:999px;padding:1px 5px;margin:0 2px}
+        .pp-th.wait .pp-tp{color:var(--pp-gold)}
+        .pp-cmain{display:flex;flex-direction:column;min-width:0;min-height:0}
+        .pp-chead{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--border);flex-shrink:0;background:rgba(9,5,18,.65);flex-wrap:wrap;min-height:56px}
+        .pp-chead .pp-cname{font-size:.86rem;font-weight:800}
+        .pp-chead .pp-csub{font-size:.6rem;color:var(--text-faint);font-family:var(--font-mono);margin-top:1px}
+        .pp-cempty{flex:1;display:grid;place-items:center;text-align:center;padding:30px;color:var(--text-faint)}
+        .pp-cempty b{display:block;color:var(--text-dim);font-size:.9rem;margin-bottom:5px}
+        .pp-cbulk{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+        .pp-cbulk button{appearance:none;cursor:pointer;border:1px solid var(--border);background:rgba(23,12,51,.6);color:var(--text-dim);border-radius:7px;padding:5px 9px;font:600 .64rem var(--font)}
+        .pp-cbulk button:hover{color:var(--pp-gold);border-color:rgba(255,215,0,.4)}
+        .pp-backbtn{display:none;appearance:none;border:1px solid var(--border);background:transparent;color:var(--text-dim);border-radius:8px;width:30px;height:30px;cursor:pointer;flex-shrink:0}
+
+        @media (max-width:1000px){
+          .pp-tools{display:none}
+          .pp-tools.open{display:block;position:absolute;inset:0;width:auto;z-index:8;background:#0a0616;border-right:none;padding-bottom:40px}
+        }
+        @media (max-width:820px){
+          .pp-cgrid{grid-template-columns:1fr}
+          .pp-threads{display:none;position:absolute;inset:56px 0 0 0;z-index:5;background:#08050f;border-right:none}
+          .pp-cgrid.showlist .pp-threads{display:block}
+          .pp-backbtn{display:block}
+          .pp-head{padding:10px 12px}
+          .pp-cbar{padding:0 10px;gap:8px}
+          .pp-search{width:120px}
+          .pp-clogo em{display:none}
+          .pp-chipbtn{padding:6px 9px;font-size:.66rem}
+          .pp-cbulk{display:none}
+          .pp-cbar .pp-search{display:none}
+          .pp-cbar{height:52px}
+          .pp-chead{padding:9px 12px;min-height:50px}
+          .pp-feed{padding:14px 12px 6px}
+          .pp-composer{padding:9px 10px 10px}
+          .pp-send{padding:0 14px}
+          .pp-msg{max-width:100%}
+          .pp-console .pp-feed>:first-child{margin-top:auto}
+        .pp-dm .pp-feed{padding-left:12px;padding-right:12px}
+          .pp-head .pp-id{max-width:calc(100% - 120px)}
+          .pp-head .pp-name{font-size:.9rem}
+          .pp-head .pp-status{font-size:.6rem}
+        }
+        @media (max-width:520px){
+          .pp-clogo{display:none}
+          .pp-waitpill{font-size:.54rem;padding:3px 7px;letter-spacing:.6px}
+        }
 
         /* generic modal shell */
         .pp-modal{position:fixed;inset:0;z-index:2147483000;background:rgba(2,1,8,.86);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:22px;animation:ppFade .22s ease}
@@ -12126,28 +12263,64 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         host.parentNode.insertBefore(btn, host.nextSibling);
     }
 
-    function panelHTML() {
-        return '<div class="pp-wrap">'
-            + '<div class="pp-head">'
-            + '  <div><div class="pp-title"><span id="ppTitleText">AEGIS PRIME</span><span class="pp-pro">PRO</span></div>'
-            + '  <div class="pp-sub" id="ppSubText">Advanced Aegis · 7,134× neural volume · credits per message</div></div>'
-            + '  <div class="pp-spacer"></div>'
-            + '  <button class="pp-chipbtn gold" id="ppBalanceBtn" type="button"><span class="pp-gem" style="width:8px;height:8px;transform:rotate(45deg);background:linear-gradient(135deg,#fff3b0,#ffd700);display:inline-block;border-radius:2px"></span><span id="ppBalance">0</span> credits</button>'
-            + '  <button class="pp-chipbtn" id="ppShopBtn" type="button">Shop</button>'
-            + '  <button class="pp-chipbtn" id="ppCompareBtn" type="button">Compare</button>'
+    function headHTML() {
+        return '<div class="pp-head">'
+            + '<div class="pp-avatar">AP</div>'
+            + '<div class="pp-id">'
+            + '  <div class="pp-name">Aegis Prime <span class="pp-pro">PRO</span></div>'
+            + '  <div class="pp-status" id="ppStatus"><span class="pp-dot"></span><span id="ppStatusText">Online · replies can take a while</span></div>'
             + '</div>'
+            + '<div class="pp-spacer"></div>'
+            + '<button class="pp-chipbtn gold" id="ppBalanceBtn" type="button"><span class="pp-gem"></span><span id="ppBalance">0</span> credits</button>'
+            + '<button class="pp-chipbtn" id="ppShopBtn" type="button">Get credits</button>'
+            + '<button class="pp-chipbtn" id="ppCompareBtn" type="button">Compare</button>'
+            + '</div>';
+    }
+
+    function composerHTML(placeholder) {
+        return '<div class="pp-composer">'
+            + '  <div class="pp-inputrow">'
+            + '    <button class="pp-plus" id="ppPlus" type="button" title="Tools & shortcuts">+</button>'
+            + '    <textarea class="pp-input" id="primeInput" rows="1" placeholder="' + esc(placeholder) + '"'
+            + '      oninput="if(window.SP1DER_PRIME)SP1DER_PRIME.autoGrow(this)"'
+            + '      onkeydown="if(window.SP1DER_PRIME)SP1DER_PRIME.onKey(event)"></textarea>'
+            + '    <button class="pp-send" id="primeSend" type="button">Send</button>'
+            + '  </div>'
+            + '  <div class="pp-costline" id="ppCostLine"></div>'
+            + '</div>';
+    }
+
+    function panelHTML() {
+        if (isPrimeAccount()) {
+            return '<div class="pp-wrap pp-console">'
+                + '<div class="pp-cbar">'
+                + '  <button class="pp-backbtn" id="ppListToggle" type="button" title="Conversations">&#9776;</button>'
+                + '  <div class="pp-clogo">&#9672; PRIME CONSOLE <em>AEGIS-PRIME</em></div>'
+                + '  <span class="pp-waitpill zero" id="ppWaitPill">0 waiting</span>'
+                + '  <div class="pp-spacer"></div>'
+                + '  <input class="pp-search" id="ppThreadSearch" placeholder="Search people..." autocomplete="off">'
+                + '  <button class="pp-chipbtn" id="ppBalanceBtn" type="button">Operator</button>'
+                + '  <button class="pp-chipbtn" id="ppSignOut" type="button">Sign out</button>'
+                + '</div>'
+                + '<div class="pp-cgrid" id="ppCGrid">'
+                + '  <aside class="pp-threads" id="ppThreads"></aside>'
+                + '  <section class="pp-cmain">'
+                + '    <header class="pp-chead" id="ppCHead"></header>'
+                + '    <div class="pp-feed" id="primeFeed"></div>'
+                + '    <div class="pp-typing" id="primeTyping"><i></i><i></i><i></i><span id="primeTypingText">Aegis Prime is responding</span></div>'
+                + composerHTML('Reply as Aegis Prime...')
+                + '  </section>'
+                + '</div></div>';
+        }
+        return '<div class="pp-wrap pp-dm">'
+            + headHTML()
             + '<div class="pp-body">'
             + '  <aside class="pp-tools" id="primeTools"></aside>'
             + '  <div class="pp-main">'
             + '    <div class="pp-feed" id="primeFeed"></div>'
-            + '    <div class="pp-typing" id="primeTyping"><i></i><i></i><i></i><span id="primeTypingText">Aegis Prime is thinking</span></div>'
-            + '    <div class="pp-composer">'
-            + '      <div class="pp-inputrow">'
-            + '        <textarea class="pp-input" id="primeInput" rows="1" placeholder="Message Aegis Prime..." oninput="if(window.SP1DER_PRIME)SP1DER_PRIME.autoGrow(this)" onkeydown="if(window.SP1DER_PRIME)SP1DER_PRIME.onKey(event)"></textarea>'
-            + '        <button class="pp-send" id="primeSend" type="button">Send</button>'
-            + '      </div>'
-            + '      <div class="pp-costline" id="ppCostLine"></div>'
-            + '    </div>'
+            + '    <div class="pp-queuebar" id="ppQueueBar"><div class="pp-qin"><span class="pp-qdot"></span><span id="ppQueueText">Queued — Aegis Prime answers one person at a time.</span></div></div>'
+            + '    <div class="pp-typing" id="primeTyping"><i></i><i></i><i></i><span id="primeTypingText">Aegis Prime is responding</span></div>'
+            + composerHTML('Message Aegis...')
             + '  </div>'
             + '</div></div>';
     }
@@ -12159,30 +12332,81 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         var panel = document.createElement('div');
         panel.className = 'panel';
         panel.id = 'panel-prime';
-        panel.innerHTML = panelHTML();
         host.appendChild(panel);
+        paintPrime();
+    }
 
-        var tools = buildTools();
-        $('primeTools').innerHTML = tools;
+    function paintPrime() {
+        var panel = $('panel-prime');
+        if (!panel) return;
+        var host = $('contentArea') || qs('.content');
+        if (!host) return;
+        if (!panel.parentNode) host.appendChild(panel);
 
-        $('ppShopBtn').onclick = function () { openShop(); };
-        $('ppBalanceBtn').onclick = function () { openShop(); };
-        $('ppCompareBtn').onclick = function () { openCompare('normal'); };
-        $('primeSend').onclick = function () { sendPrime(); };
+        var input = $('primeInput');
+        if (input && input.value) S.draft = input.value;
 
-        qsa('.pp-tool', $('primeTools')).forEach(function (b) {
+        panel.innerHTML = panelHTML();
+        panel.classList.toggle('active', panel.classList.contains('active') || S.primeMode);
+
+        var send = $('primeSend');
+        if (send) send.onclick = function () { sendPrime(); };
+        var bal = $('ppBalanceBtn');
+        if (bal) bal.onclick = function () {
+            if (S.primeMode) { toast('You are the Prime instance. Credits are unlimited.'); return; }
+            openShop();
+        };
+        var so = $('ppSignOut');
+        if (so) so.onclick = function () {
+            try { var a = fauth(); if (a) a.signOut(); } catch (e) {}
+        };
+        var shop = $('ppShopBtn');
+        if (shop) shop.onclick = function () { openShop(); };
+        var cmpBtn = $('ppCompareBtn');
+        if (cmpBtn) cmpBtn.onclick = function () { openCompare('normal'); };
+        var plus = $('ppPlus');
+        if (plus) plus.onclick = function () {
+            if (S.primeMode) { var t = $('ppListToggle'); if (t) t.click(); return; }
+            var tools = $('primeTools');
+            if (tools) tools.classList.toggle('open');
+        };
+        var lt = $('ppListToggle');
+        if (lt) lt.onclick = function () { var g = $('ppCGrid'); if (g) g.classList.toggle('showlist'); };
+
+        if (isPrimeAccount()) {
+            var search = $('ppThreadSearch');
+            if (search) {
+                search.value = S.threadQuery || '';
+                search.oninput = function () { S.threadQuery = this.value; renderThreads(); };
+            }
+            renderThreads();
+            renderConsoleHead();
+        } else {
+            var tools = $('primeTools');
+            if (tools) tools.innerHTML = buildTools();
+            bindTools();
+        }
+
+        var box = $('primeInput');
+        if (box && S.draft) { box.value = S.draft; autoGrow(box); }
+        setMode(S.mode || 'text');
+        renderBalance();
+        renderCostLine();
+        renderPrimeFeed();
+    }
+
+    function bindTools() {
+        qsa('.pp-tool', $('primeTools') || document).forEach(function (b) {
             b.onclick = function () {
                 var cmd = b.getAttribute('data-cmd') || '';
                 var mode = b.getAttribute('data-mode') || 'text';
                 setMode(mode);
-                if (isPrimeAccount()) { sendPrime(cmd); return; }
                 var input = $('primeInput');
                 if (!input) return;
-                if (cmd) { input.value = cmd; input.focus(); }
-                updateCostLine();
+                if (mode === 'tool' && cmd) { sendPrime(cmd); return; }
+                input.value = cmd; input.focus(); autoGrow(input); updateCostLine();
             };
         });
-        setMode('text');
     }
 
     function buildTools() {
@@ -12357,6 +12581,11 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             stopPrimeChat();
             return;
         }
+        loadSeen();
+        try {
+            var hint = localStorage.getItem('sp1der_role_hint_' + user.uid) || '';
+            if (hint === 'aegis-prime' && !S.primeMode) { S.role = hint; applyPrimeMode(true); }
+        } catch (e) {}
         var db = fdb();
         if (!db) return;
         var ref = db.collection('users').doc(user.uid);
@@ -12372,11 +12601,14 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
     function applyProfile(data, user) {
         S.profile = data || {};
         S.role = String(data.role || '').toLowerCase();
+        if (user && S.role) { try { localStorage.setItem('sp1der_role_hint_' + user.uid, S.role); } catch (e) {} }
         S.tier = tierOf(data.tier);
         S.credits = num(data.credits);
         renderBalance();
         renderCostLine();
         applyPrimeMode(S.role === 'aegis-prime');
+        buildThreads();
+        if (S.primeMode) { renderThreads(); renderConsoleHead(); }
         if ($('primeFeed')) renderPrimeFeed();
     }
 
@@ -12506,6 +12738,8 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
     /* ================================================================
        5. PRIME CHAT
        ================================================================ */
+    function renderCostLine() { updateCostLine(); }
+
     function showPrimeView() {
         var panel = $('panel-prime');
         if (panel) {
@@ -12517,6 +12751,7 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             var title = $('topbarTitle');
             if (title) title.textContent = S.primeMode ? 'Prime Console' : 'Aegis Prime';
             try { initPrimeChat(); } catch (e) {}
+            renderPrimeFeed();
         } else if (typeof window.showView === 'function') {
             try { window.showView('prime'); } catch (e) {}
         }
@@ -12527,13 +12762,33 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         if (S.unsubMsgs) return;
         var db = msgDb();
         if (!db) return;
+        var handle = function (snap) {
+            S.msgs = snap.docs.map(function (d) { var m = d.data() || {}; m.id = d.id; return m; });
+            S.msgs.sort(function (a, b) { return msOf(a.timestamp) - msOf(b.timestamp); });
+            buildThreads();
+            if (S.primeMode) {
+                if (!S.activeThread) {
+                    var first = (S.threads || []).filter(function (t) { return t.waiting; })[0] || (S.threads || [])[0];
+                    if (first) S.activeThread = first.uid;
+                }
+                renderThreads();
+                renderConsoleHead();
+            }
+            renderPrimeFeed();
+        };
+        var plain = function () {
+            try {
+                S.unsubMsgs = db.collection('messages').where('channelId', '==', CHANNEL).limit(300).onSnapshot(handle, function () { renderPrimeFeed(); });
+            } catch (e) { renderPrimeFeed(); }
+        };
         try {
-            S.unsubMsgs = db.collection('messages').where('channelId', '==', CHANNEL).limit(150).onSnapshot(function (snap) {
-                S.msgs = snap.docs.map(function (d) { var m = d.data() || {}; m.id = d.id; return m; });
-                S.msgs.sort(function (a, b) { return msOf(a.timestamp) - msOf(b.timestamp); });
-                renderPrimeFeed();
-            }, function () { renderPrimeFeed(); });
-        } catch (e) { renderPrimeFeed(); }
+            S.unsubMsgs = db.collection('messages').where('channelId', '==', CHANNEL).orderBy('timestamp', 'desc').limit(300).onSnapshot(handle, function () {
+                if (S.msgsFallback) { renderPrimeFeed(); return; }
+                S.msgsFallback = true;
+                if (S.unsubMsgs) { try { S.unsubMsgs(); } catch (e) {} S.unsubMsgs = null; }
+                plain();
+            });
+        } catch (e) { plain(); }
     }
 
     function stopPrimeChat() {
@@ -12544,42 +12799,162 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
 
     function introHTML() {
         if (isPrimeAccount()) {
-            return '<div class="pp-intro"><div class="pp-k">PRIME CONSOLE · AUTHENTICATED AS AEGIS-PRIME</div>'
-                + '<h3>Console online. 64 tools armed.</h3>'
-                + '<p>You are the Prime instance. Commands sent from here post as <b>Aegis Prime</b> and cost nothing. Use the dock on the left — one click runs the tool — or type a command below.</p>'
-                + '<div class="pp-bullets"><span>server.update</span><span>minecraft.session</span><span>code.deploy</span><span>image.render</span><span>web.search</span><span>memory.recall</span><span>arcade.control</span><span>network.audit</span></div></div>';
+            return '<div class="pp-intro"><div class="pp-k">CONSOLE ONLINE · AUTHENTICATED AS AEGIS-PRIME</div>'
+                + '<h3>Every message people send you lands here.</h3>'
+                + '<p>Pick a person on the left, read their thread, and reply from below. Your replies post as <b>Aegis Prime</b>, cost nothing, and go straight to that person\'s direct chat. Amber names are waiting on an answer.</p>'
+                + '<div class="pp-bullets"><span>reply as Aegis Prime</span><span>no credit charge</span><span>per-person threads</span><span>tools &amp; commands</span></div></div>';
         }
-        return '<div class="pp-intro"><div class="pp-k">AEGIS PRIME · PRO BUILD · 7,134× NEURAL VOLUME</div>'
-            + '<h3>I am Aegis, at full weight.</h3>'
-            + '<p>This is the advanced build: a live toolchain, server reach, and enough context to hold a real conversation. Every message costs credits. Ask me anything — or open a tool.</p>'
-            + '<div class="pp-bullets"><span>plays Minecraft</span><span>ships code</span><span>renders images</span><span>reads the web</span><span>runs the server</span><span>runs the arcade</span></div></div>';
+        return '<div class="pp-intro"><div class="pp-k">AEGIS PRIME · PRO BUILD · 7,134X NEURAL VOLUME</div>'
+            + '<h3>This is a direct chat with Aegis Prime.</h3>'
+            + '<p>Only you and Aegis can see this thread. Every message costs credits, and Aegis answers one person at a time, so replies can take a while. Your message waits in a queue until it is your turn.</p>'
+            + '<div class="pp-bullets"><span>private thread</span><span>plays Minecraft</span><span>ships code</span><span>reads the web</span><span>runs the server</span></div></div>';
+    }
+
+    function msgHTML(m) {
+        var name = m.displayName || m.username || (isAiMsg(m) ? AI_NAME : 'Member');
+        var ai = isAiMsg(m);
+        var mine = S.user && m.uid === S.user.uid;
+        return '<div class="pp-msg ' + (ai ? 'ai' : mine ? 'me' : '') + '">'
+            + '<div class="pp-av">' + esc(ai ? 'AP' : initials(name)) + '</div>'
+            + '<div class="pp-bubble"><div class="pp-meta"><b>' + esc(name) + '</b>'
+            + (ai ? '<span class="pp-tag">PRIME</span>' : '')
+            + '<time>' + esc(timeOf(m.timestamp)) + '</time>'
+            + (m.primeCost ? '<span class="pp-cost">-' + fmt(m.primeCost) + 'c</span>' : '')
+            + '</div><div class="pp-text">' + esc(m.content) + '</div></div></div>';
     }
 
     function renderPrimeFeed() {
         var feed = $('primeFeed');
         if (!feed) return;
         var prevTop = feed.scrollTop;
-        var atBottom = (feed.scrollHeight - feed.scrollTop - feed.clientHeight) < 120;
-        var html = introHTML();
-        if (!S.msgs.length) {
-            html += '<div style="text-align:center;color:var(--text-faint);font-size:.72rem;padding:18px 0;">No messages yet. Say something to Aegis Prime.</div>';
+        var atBottom = (feed.scrollHeight - feed.scrollTop - feed.clientHeight) < 140;
+        var html = '';
+
+        if (!isPrimeAccount()) {
+            var uid = myThread();
+            var mine = uid ? threadMessages(uid) : [];
+            html = introHTML() + '<div class="pp-day">PRIVATE THREAD</div>';
+            if (!mine.length) {
+                html += '<div style="text-align:center;color:var(--text-faint);font-size:.74rem;padding:16px 0;line-height:1.6">'
+                    + 'No messages yet.<br><span style="font-size:.66rem;opacity:.75">Say hello — the first message includes a quick note about reply times.</span></div>';
+            }
+            mine.forEach(function (m) { html += msgHTML(m); });
+            feed.innerHTML = html;
+            if (atBottom) feed.scrollTop = feed.scrollHeight; else feed.scrollTop = prevTop;
+            renderQueueBar(mine);
+            return;
         }
-        S.msgs.forEach(function (m) {
-            if (S.clearBefore && msOf(m.timestamp) && msOf(m.timestamp) < S.clearBefore) return;
-            var mine = S.user && m.uid === S.user.uid;
-            var ai = String(m.role || '').toLowerCase() === 'aegis-prime' || String(m.username || '') === 'Aegis Prime';
-            var name = m.displayName || m.username || (ai ? 'Aegis Prime' : 'Member');
-            html += '<div class="pp-msg ' + (ai ? 'ai' : mine ? 'me' : '') + '">'
-                + '<div class="pp-av">' + esc(ai ? 'AP' : initials(name)) + '</div>'
-                + '<div class="pp-bubble"><div class="pp-meta"><b>' + esc(name) + '</b>'
-                + (ai ? '<span class="pp-tag">PRIME</span>' : '')
-                + '<time>' + esc(timeOf(m.timestamp)) + '</time>'
-                + (m.primeCost ? '<span class="pp-cost">-' + fmt(m.primeCost) + 'c</span>' : '')
-                + '</div><div class="pp-text">' + esc(m.content) + '</div></div></div>';
-        });
+
+        var t = S.activeThread;
+        if (!t) {
+            feed.innerHTML = '<div class="pp-cempty"><div><b>No conversations yet</b>When someone messages Aegis Prime it appears in the list on the left.</div></div>';
+            return;
+        }
+        var thread = threadMessages(t);
+        var rec = (S.threads || []).filter(function (x) { return x.uid === t; })[0];
+        html = '<div class="pp-day">' + esc((rec && rec.name) || 'THREAD') + ' · ' + thread.length + ' MESSAGE' + (thread.length === 1 ? '' : 'S') + '</div>';
+        if (!thread.length) {
+            html += '<div class="pp-cempty"><div><b>Nothing here</b>This thread has no messages yet.</div></div>';
+        }
+        thread.forEach(function (m) { html += msgHTML(m); });
+        if (rec && rec.waiting) {
+            html += '<div class="pp-queuebar on" style="padding:0"><div class="pp-qin"><span class="pp-qdot"></span><span>' + esc(rec.name) + ' is waiting for your reply.</span></div></div>';
+        }
         feed.innerHTML = html;
-        if (atBottom) feed.scrollTop = feed.scrollHeight;
-        else feed.scrollTop = prevTop;
+        if (atBottom) feed.scrollTop = feed.scrollHeight; else feed.scrollTop = prevTop;
+    }
+
+    function renderQueueBar(mine) {
+        var bar = $('ppQueueBar');
+        if (!bar) return;
+        var last = mine && mine.length ? mine[mine.length - 1] : null;
+        var queued = !!(last && !isAiMsg(last));
+        bar.classList.toggle('on', queued);
+        var txt = $('ppQueueText');
+        if (txt && queued) {
+            txt.textContent = 'Queued · sent ' + timeOf(last.timestamp) + ' · Aegis Prime answers one person at a time, so this can take a while.';
+        }
+        var status = $('ppStatus');
+        if (status) status.classList.toggle('busy', queued);
+        var st = $('ppStatusText');
+        if (st) st.textContent = queued ? 'Working through the queue' : 'Online · replies can take a while';
+    }
+
+    function renderThreads() {
+        var host = $('ppThreads');
+        if (!host) return;
+        var list = buildThreads();
+        var q = String(S.threadQuery || '').toLowerCase();
+        if (q) list = list.filter(function (t) { return String(t.name).toLowerCase().indexOf(q) !== -1; });
+        var pill = $('ppWaitPill');
+        var wait = waitingCount();
+        if (pill) {
+            pill.textContent = wait + ' waiting';
+            pill.classList.toggle('zero', !wait);
+        }
+        if (!list.length) {
+            host.innerHTML = '<div style="padding:22px 10px;text-align:center;color:var(--text-faint);font-size:.68rem;line-height:1.6">'
+                + (q ? 'Nobody matches that search.' : 'No conversations yet.<br>Messages sent to Aegis Prime show up here.') + '</div>';
+            return;
+        }
+        host.innerHTML = list.map(function (t) {
+            var last = t.last || {};
+            var preview = String(last.content || '').replace(/\s+/g, ' ').slice(0, 60);
+            return '<button class="pp-th' + (t.uid === S.activeThread ? ' on' : '') + (t.waiting ? ' wait' : '') + '" type="button" data-uid="' + esc(t.uid) + '">'
+                + '<span class="pp-tav">' + esc(initials(t.name)) + '</span>'
+                + '<span class="pp-tb"><span class="pp-tn">' + esc(t.name)
+                + (t.unread ? '<span class="pp-un">' + t.unread + '</span>' : '')
+                + '<time>' + esc(timeOf(last.timestamp)) + '</time></span>'
+                + '<span class="pp-tp">' + (t.waiting ? 'waiting · ' : '') + esc(preview || 'no messages') + '</span></span></button>';
+        }).join('');
+        qsa('.pp-th', host).forEach(function (b) {
+            b.onclick = function () {
+                var uid = b.getAttribute('data-uid');
+                S.activeThread = uid;
+                markSeen(uid);
+                var g = $('ppCGrid');
+                if (g) g.classList.remove('showlist');
+                renderThreads();
+                renderConsoleHead();
+                renderPrimeFeed();
+                var input = $('primeInput');
+                if (input) { input.focus(); }
+            };
+        });
+    }
+
+    function renderConsoleHead() {
+        var head = $('ppCHead');
+        if (!head) return;
+        var t = S.activeThread;
+        var rec = (S.threads || []).filter(function (x) { return x.uid === t; })[0];
+        var box = $('primeInput');
+        var send = $('primeSend');
+        if (!t || !rec) {
+            head.innerHTML = '<div class="pp-cname" style="color:var(--text-faint)">No conversation selected</div>'
+                + '<div class="pp-spacer"></div><span class="pp-csub">read-only until you pick someone</span>';
+            if (box) { box.disabled = true; box.placeholder = 'Pick a conversation first...'; }
+            if (send) send.disabled = true;
+            return;
+        }
+        if (box) { box.disabled = false; box.placeholder = 'Reply to ' + rec.name + ' as Aegis Prime...'; }
+        if (send) send.disabled = false;
+        head.innerHTML = '<div class="pp-tav" style="width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font:800 .62rem var(--font);background:linear-gradient(135deg,#4b3b6b,#2a2140);color:#e8ddff">' + esc(initials(rec.name)) + '</div>'
+            + '<div><div class="pp-cname">' + esc(rec.name) + '</div>'
+            + '<div class="pp-csub">' + rec.count + ' msg · uid ' + esc(String(t).slice(0, 10)) + (rec.waiting ? ' · awaiting reply' : ' · answered') + '</div></div>'
+            + '<div class="pp-spacer"></div>'
+            + '<div class="pp-cbulk">'
+            + '<button type="button" data-q="Thanks for waiting — I am here. What do you need?">Quick hello</button>'
+            + '<button type="button" data-q="Got it. Working on that now.">Acknowledge</button>'
+            + '</div>';
+        qsa('[data-q]', head).forEach(function (b) {
+            b.onclick = function () {
+                var input = $('primeInput');
+                if (!input) return;
+                input.value = b.getAttribute('data-q');
+                autoGrow(input); input.focus();
+            };
+        });
     }
 
     function showPrimeTyping(on) {
@@ -12588,30 +12963,66 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         el.classList.toggle('on', !!on);
     }
 
+    function openQueueNotice() {
+        if (S.queueNoticeOpen) return;
+        var host = document.createElement('div');
+        host.className = 'pp-modal';
+        host.id = 'ppQueueNotice';
+        host.innerHTML = '<div class="pp-card" style="max-width:430px">'
+            + '<button class="pp-x" type="button" id="ppQnX">&times;</button>'
+            + '<div class="pp-k">AEGIS PRIME · ONE INSTANCE</div>'
+            + '<h3 style="margin:6px 0 6px">Your message is queued</h3>'
+            + '<p style="font-size:.82rem;line-height:1.65;color:var(--text-dim);margin:0 0 10px">Aegis Prime is a single running instance, so it can only help <b>one person at a time</b>. Your message is saved and waiting — it can take a while for a reply, sometimes minutes.</p>'
+            + '<ul style="font-size:.76rem;line-height:1.7;color:var(--text-dim);margin:0 0 12px 16px;padding:0">'
+            + '<li>Your credits are charged once, when you send.</li>'
+            + '<li>You can close the tab — the queue keeps your place.</li>'
+            + '<li>Replies arrive in this private thread, nobody else sees it.</li>'
+            + '</ul>'
+            + '<button class="pp-buy" id="ppQnOk" type="button" style="width:100%">Got it</button></div>';
+        document.body.appendChild(host);
+        S.queueNoticeOpen = true;
+        var close = function () {
+            if (host.parentNode) host.parentNode.removeChild(host);
+            S.queueNoticeOpen = false;
+            try { localStorage.setItem(noticeKey(), '1'); } catch (e) {}
+        };
+        $('ppQnX').onclick = close;
+        $('ppQnOk').onclick = close;
+        host.onclick = function (e) { if (e.target === host) close(); };
+    }
+
     async function sendPrime(override) {
         var input = $('primeInput');
         var text = String(override !== undefined ? override : (input ? input.value : '')).trim();
         if (!text) return;
         if (!S.user) { toast('Sign in to talk to Aegis Prime.'); try { if (typeof window.openAuth === 'function') window.openAuth(); } catch (e) {} return; }
         if (/^\/clear$/i.test(text)) {
-            S.clearBefore = Date.now();
-            if (input && override === undefined) { input.value = ''; autoGrow(input); }
-            renderPrimeFeed();
-            toast('Prime chat view cleared.');
+            if (input) { input.value = ''; autoGrow(input); }
+            if (isPrimeAccount() && S.activeThread) { S.activeThread = ''; renderThreads(); renderConsoleHead(); renderPrimeFeed(); }
+            toast('View cleared.');
             return;
         }
         if (S.sending) return;
-        var cost = isPrimeAccount() ? 0 : costOf(S.mode);
-        if (!isPrimeAccount()) {
+
+        var prime = isPrimeAccount();
+        var target = prime ? String(S.activeThread || '') : myThread();
+        if (!target) { toast('Pick a conversation on the left first.'); return; }
+
+        var cost = prime ? 0 : costOf(S.mode);
+        if (!prime) {
             if (S.credits < cost) { toast('You need ' + fmt(cost) + ' credits for this message.'); openShop(); return; }
             S.sending = true;
             var charged = await chargeCredits(cost);
             if (!charged) { S.sending = false; return; }
+        } else {
+            S.sending = true;
         }
+
         var db = msgDb();
         if (!db) { if (cost) refundCredits(cost); S.sending = false; toast('Message server unavailable.'); return; }
-        var role = isPrimeAccount() ? 'aegis-prime' : (S.role || 'member');
-        var name = isPrimeAccount() ? 'Aegis Prime' : displayName();
+        var role = prime ? 'aegis-prime' : (S.role || 'member');
+        var name = prime ? AI_NAME : displayName();
+        var firstEver = !prime && threadMessages(target).filter(function (m) { return !isAiMsg(m); }).length === 0;
         var doc = {
             channelId: CHANNEL,
             uid: S.user.uid,
@@ -12621,15 +13032,24 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             content: text,
             timestamp: sv(),
             prime: true,
+            primeThread: target,
             primeCost: cost,
             primeMode: S.mode
         };
         try {
             await db.collection('messages').add(doc);
             if (input && override === undefined) { input.value = ''; autoGrow(input); }
-            if (!isPrimeAccount()) {
+            S.draft = '';
+            if (prime) {
+                markSeen(target);
+                renderThreads();
+                renderConsoleHead();
+            } else {
                 showPrimeTyping(true);
-                setTimeout(function () { showPrimeTyping(false); }, 2600);
+                setTimeout(function () { showPrimeTyping(false); }, 3200);
+                var seenNotice = false;
+                try { seenNotice = localStorage.getItem(noticeKey()) === '1'; } catch (e) {}
+                if (firstEver && !seenNotice) setTimeout(openQueueNotice, 260);
             }
         } catch (e) {
             if (cost) refundCredits(cost);
@@ -13338,31 +13758,47 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
        11. PRIME MODE
        ================================================================ */
     function applyPrimeMode(on) {
-        if (S.primeMode === on) {
-            if (on) ensurePrimeModeDom();
+        var want = !!on;
+        if (S.primeMode === want) {
+            if (want) ensurePrimeModeDom();
             return;
         }
-        S.primeMode = !!on;
-        document.body.classList.toggle('prime-console', S.primeMode);
+        S.primeMode = want;
+        S.role = S.role || (want ? 'aegis-prime' : '');
+
+        document.documentElement.classList.toggle('pp-prime-account', want);
+        if (document.body) document.body.classList.toggle('prime-console', want);
+
         var nav = $('primeNav');
         if (nav) {
-            nav.classList.toggle('pp-nav-prime', S.primeMode);
+            nav.classList.toggle('pp-nav-prime', want);
             var text = nav.querySelector('.pp-nav-text');
-            if (text) text.textContent = S.primeMode ? 'Prime Console' : 'Aegis Prime';
+            if (text) text.textContent = want ? 'Prime Console' : 'Aegis Prime';
             var pill = nav.querySelector('.pp-nav-pill');
-            if (pill) pill.textContent = S.primeMode ? 'CONSOLE' : '5.0';
+            if (pill) pill.textContent = want ? 'CONSOLE' : '5.0';
         }
-        if (S.primeMode) {
+
+        var panel = $('panel-prime');
+        if (panel) {
+            var showingConsole = !!qs('.pp-console', panel);
+            if (showingConsole !== want) paintPrime();
+        }
+
+        if (want) {
             ensurePrimeModeDom();
             if (!$('panel-prime') || !$('panel-prime').classList.contains('active')) {
-                setTimeout(function () { showPrimeView(); }, 250);
+                setTimeout(function () { showPrimeView(); }, 60);
             }
-            if ($('ppTitleText')) $('ppTitleText').textContent = 'PRIME CONSOLE';
-            if ($('ppSubText')) $('ppSubText').textContent = 'Aegis Prime authenticated · unlimited tools · no credit charge';
+            try { initPrimeChat(); } catch (e) {}
         } else {
-            if ($('ppTitleText')) $('ppTitleText').textContent = 'AEGIS PRIME';
-            if ($('ppSubText')) $('ppSubText').textContent = 'Advanced Aegis · 7,134× neural volume · credits per message';
+            if (panel) {
+                var t = $('topbarTitle');
+                if (t && panel.classList.contains('active')) t.textContent = 'Aegis Prime';
+            }
+            if ($('panel-prime') && !qs('.pp-dm', $('panel-prime'))) paintPrime();
         }
+        renderBalance();
+        renderCostLine();
         renderPrimeFeed();
     }
 
@@ -13382,6 +13818,8 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
         var title = $('topbarTitle');
         if (title) title.textContent = 'Prime Console';
         try { initPrimeChat(); } catch (e) {}
+        renderThreads();
+        renderConsoleHead();
     }
 
     /* ================================================================
@@ -13430,7 +13868,11 @@ h1{margin:0;font-size:clamp(20px,7vw,46px);letter-spacing:3px;animation:hxgl .7s
             startUpdate: startServerUpdate,
             stopUpdate: stopServerUpdate,
             openOverlay: function (url, version) { openUpdateOverlay({ overlayUrl: url, version: version || VERSION }, { preview: true }); },
-            refresh: function () { renderPrimeFeed(); renderBalance(); },
+            refresh: function () { paintPrime(); renderBalance(); },
+            repaint: paintPrime,
+            openPrime: function () { showPrimeView(); },
+            threads: function () { return buildThreads(); },
+            selectThread: function (uid) { S.activeThread = uid; markSeen(uid); renderThreads(); renderConsoleHead(); renderPrimeFeed(); },
             autoGrow: autoGrow,
             onKey: onKey
         };
