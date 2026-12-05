@@ -1135,7 +1135,15 @@
         #updatesTabFeedback.feedback-unseen { border-color: #00d4ff; color: #00d4ff; animation: feedbackTabPulse 1.6s ease-in-out infinite; }
         @keyframes feedbackTabPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(0,212,255,0.55); } 50% { box-shadow: 0 0 0 7px rgba(0,212,255,0); } }
         /* Animations off: hides decorative effects and in-app animation; the starfield canvas and loading spinner keep working */
-        body.anim-off #appShell *, body.anim-off #toast, body.anim-off .aegis-status-widget *, body.anim-off .fx-piece, body.anim-off #updatesTabFeedback.feedback-unseen { animation: none !important; }
+        body.anim-off #appShell *, body.anim-off #toast, body.anim-off .aegis-status-widget *, body.anim-off #updatesTabFeedback.feedback-unseen { animation: none !important; }
+        /* Staff-triggered FX ignore the decorative-animation toggle: they are a deliberate action,
+           and freezing them left 70 pieces parked above the viewport so nothing appeared. */
+        body.anim-off .fx-layer .fx-piece {
+            animation-name: fxFall !important; animation-duration: var(--fxdur, 4s) !important;
+            animation-timing-function: linear !important; animation-delay: var(--fxdelay, 0s) !important;
+            animation-fill-mode: forwards !important; animation-iteration-count: 1 !important;
+        }
+        .fx-layer { pointer-events: none; }
         #spoofModal .modal-card { width: min(520px, calc(100vw - 32px)); max-height: 90dvh; overflow-y: auto; }
         #spoofModal label { display: block; font-size: 0.85rem; margin: 12px 0 6px; }
         #spoofModal input, #spoofModal select, #spoofModal textarea { width: 100%; min-height: 44px; box-sizing: border-box; padding: 10px 12px; color: var(--text); background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit; font-size: 16px; }
@@ -2995,10 +3003,15 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
 <div class="admin-fun-row">
 <div class="admin-fun-label">Screen effects for everyone online</div>
 <div class="admin-actions">
-<button class="composer-btn" onclick="adminEffect('confetti')">Confetti</button>
-<button class="composer-btn" onclick="adminEffect('spiders')">Spider rain</button>
-<button class="composer-btn" onclick="adminEffect('stars')">Starfall</button>
+<button class="composer-btn" data-fx="confetti" onclick="adminEffect('confetti')">Confetti</button>
+<button class="composer-btn" data-fx="spiders" onclick="adminEffect('spiders')">Spider rain</button>
+<button class="composer-btn" data-fx="stars" onclick="adminEffect('stars')">Starfall</button>
+<button class="composer-btn" data-fx="hearts" onclick="adminEffect('hearts')">Hearts</button>
+<button class="composer-btn" data-fx="snow" onclick="adminEffect('snow')">Snowfall</button>
+<button class="composer-btn" data-fx="fire" onclick="adminEffect('fire')">Fireworks</button>
+<button class="composer-btn" data-fx="money" onclick="adminEffect('money')">Money rain</button>
 </div>
+<div class="admin-sub" id="adminFxStatus" role="status" style="margin-top:6px;">No effect sent yet this session.</div>
 </div>
 
 
@@ -10657,13 +10670,51 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             } catch (e) {}
         }
         /* ---- live effects ---- */
+        const FX_SETS = {
+            confetti: ['\uD83C\uDF89', '\uD83C\uDF8A', '\u2728', '\uD83E\uDD73', '\uD83C\uDF88', '\uD83D\uDF8A'],
+            spiders: ['\uD83D\uDD77\uFE0F', '\uD83D\uDD78\uFE0F', '\uD83D\uDD77\uFE0F', '\uD83D\uDD78\uFE0F'],
+            stars: ['\u2B50', '\u2728', '\uD83D\uDCAB', '\uD83C\uDF1F', '\u2604\uFE0F'],
+            hearts: ['\u2764\uFE0F', '\uD83D\uDC9B', '\uD83D\uDC96', '\uD83E\uDD70'],
+            snow: ['\u2744\uFE0F', '\u2603\uFE0F', '\u2745', '\u2746'],
+            fire: ['\uD83D\uDD25', '\u2728', '\uD83D\uDF25', '\uD83E\uDDED'],
+            money: ['\uD83D\uDCB0', '\uD83D\uDCB5', '\uD83D\uDCB8', '\uD83E\uDE99']
+        };
+        const FX_LABELS = { confetti: 'Confetti', spiders: 'Spider rain', stars: 'Starfall', hearts: 'Hearts', snow: 'Snowfall', fire: 'Fireworks', money: 'Money rain' };
+        function fxLabel(type) { return FX_LABELS[type] || type; }
         function playEffect(type) {
-            const sets = { confetti: ['\uD83C\uDF89', '\uD83C\uDF8A', '\u2728', '\uD83E\uDD73', '\uD83C\uDF88'], spiders: ['\uD83D\uDD77\uFE0F', '\uD83D\uDD78\uFE0F', '\uD83D\uDD77\uFE0F'], stars: ['\u2B50', '\u2728', '\uD83D\uDCAB', '\uD83C\uDF1F'] };
-            const set = sets[type] || sets.confetti;
-            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { toast('Staff started a ' + type + ' effect'); return; }
+            const set = FX_SETS[type] || FX_SETS.confetti;
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                toast('Staff started a ' + fxLabel(type) + ' effect');
+                return false;
+            }
             const wrap = document.createElement('div'); wrap.className = 'fx-layer';
-            for (let i = 0; i < 70; i++) { const s = document.createElement('span'); s.className = 'fx-piece'; s.textContent = set[Math.floor(Math.random() * set.length)]; s.style.left = (Math.random() * 100) + 'vw'; s.style.fontSize = (16 + Math.random() * 26) + 'px'; s.style.animationDuration = (3.5 + Math.random() * 3) + 's'; s.style.animationDelay = (Math.random() * 1.8) + 's'; s.style.setProperty('--drift', ((Math.random() - 0.5) * 160) + 'px'); wrap.appendChild(s); }
-            document.body.appendChild(wrap); setTimeout(() => wrap.remove(), 8500);
+            const count = window.innerWidth < 600 ? 40 : 70;
+            for (let i = 0; i < count; i++) {
+                const s = document.createElement('span'); s.className = 'fx-piece';
+                s.textContent = set[Math.floor(Math.random() * set.length)];
+                s.style.left = (Math.random() * 100) + 'vw';
+                s.style.top = '-40px';
+                s.style.fontSize = (16 + Math.random() * 26) + 'px';
+                const dur = (3.5 + Math.random() * 3).toFixed(2) + 's';
+                const delay = (Math.random() * 1.8).toFixed(2) + 's';
+                s.style.setProperty('--fxdur', dur); s.style.setProperty('--fxdelay', delay);
+                s.style.animationDuration = dur; s.style.animationDelay = delay;
+                s.style.setProperty('--drift', ((Math.random() - 0.5) * 160) + 'px');
+                wrap.appendChild(s);
+            }
+            document.body.appendChild(wrap);
+            /* belt and braces: if a stylesheet ever disables the animation again, clear it inline */
+            const first = wrap.firstElementChild;
+            setTimeout(() => {
+                if (first && getComputedStyle(first).animationName === 'none') {
+                    wrap.querySelectorAll('.fx-piece').forEach(el => { el.style.animation = 'fxFall linear forwards'; });
+                }
+            }, 60);
+            setTimeout(() => { try { wrap.remove(); } catch (e) {} }, 9500);
+            return true;
+        }
+        function setFxStatus(text) {
+            const el = $('adminFxStatus'); if (el) el.textContent = text;
         }
         function renderSiteBanner(d) {
             const el = $('siteBanner'); if (!el) return;
@@ -11770,25 +11821,60 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
                 row.append(left, rm); host.appendChild(row);
             });
         }
+        function fxWithTimeout(promise, ms) {
+            return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timed out')), ms || 6000))]);
+        }
         async function adminEffect(type) {
             if (!canUseStaffCmds()) { toast('Staff only'); return; }
+            type = String(type || '').toLowerCase();
+            if (!FX_SETS[type]) type = 'confetti';
+            const label = fxLabel(type);
             const fxId = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-            let reached = 0;
-            try { await db.collection('system').doc('liveEffect').set({ id: fxId, type: type, at: Date.now(), by: adminMyName() }); reached++; } catch (e) {}
-            try {
-                const s = await db.collection('users').limit(450).get();
-                const b = db.batch(); let n = 0;
-                s.forEach(d => {
-                    if (currentUser && d.id === currentUser.uid) return;
-                    b.set(db.collection('notifications').doc(), { uid: d.id, fromUid: currentUser.uid, fromName: adminMyName(), message: 'Started a ' + type + ' effect for everyone', effect: type, fxId: fxId, createdAt: sv(), read: false });
-                    n++;
-                });
-                if (n) { await b.commit(); reached++; }
-            } catch (e) {}
+            let reached = 0, notified = 0, writeErr = '';
+            /* 1) play on this screen straight away - the button must feel instant even while the
+                  network calls are still in flight */
             seenFxIds.add(fxId);
-            try { playEffect(type); } catch (e) {}
-            if (reached) { toast('Effect started for everyone'); adminLogAdd('Started ' + type + ' effect'); }
-            else { toast('Failed: could not write to any channel - check the database rules'); }
+            const shown = playEffect(type);
+            setFxStatus(label + ' started by you' + (shown ? '' : ' (reduced motion: banner only)'));
+            document.querySelectorAll('[data-fx]').forEach(b => { b.disabled = true; });
+            try {
+                /* 2) the shared channel every signed-in client watches */
+                try {
+                    await fxWithTimeout(db.collection('system').doc('liveEffect').set({ id: fxId, type: type, at: Date.now(), by: adminMyName() }), 6000);
+                    reached++;
+                } catch (e) { writeErr = e.message || String(e); }
+                /* 3) per-user notifications, chunked: one rejected doc used to sink the whole batch,
+                      which is why effects stopped reaching other people */
+                try {
+                    const snap = await fxWithTimeout(db.collection('users').limit(450).get(), 6000);
+                    const chunks = [];
+                    let batch = db.batch(), n = 0;
+                    snap.forEach(d => {
+                        if (currentUser && d.id === currentUser.uid) return;
+                        batch.set(db.collection('notifications').doc(), { uid: d.id, fromUid: currentUser.uid, fromName: adminMyName(), message: 'Started a ' + label + ' effect for everyone', effect: type, fxId: fxId, createdAt: sv(), read: false });
+                        n++;
+                        if (n % 200 === 0) { chunks.push(batch); batch = db.batch(); }
+                    });
+                    if (n % 200 !== 0) chunks.push(batch);
+                    for (const b of chunks) {
+                        try { await fxWithTimeout(b.commit(), 6000); notified += 200; }
+                        catch (e) { if (!writeErr) writeErr = e.message || String(e); }
+                    }
+                    if (notified > n) notified = n;
+                    if (notified) reached++;
+                } catch (e) { if (!writeErr) writeErr = e.message || String(e); }
+                if (reached) {
+                    toast(label + ' started for everyone');
+                    setFxStatus(label + ' sent · ' + (notified ? notified + ' people notified' : 'live channel only') + (writeErr ? ' · partial: ' + writeErr : ''));
+                    adminLogAdd('Started ' + label + ' effect');
+                } else {
+                    toast('Played locally only - database rejected the effect: ' + (writeErr || 'rules'));
+                    setFxStatus(label + ' is local only · ' + (writeErr || 'write blocked by rules'));
+                    adminLogAdd('Started ' + label + ' locally (' + (writeErr || 'rules') + ')');
+                }
+            } finally {
+                document.querySelectorAll('[data-fx]').forEach(b => { b.disabled = false; });
+            }
         }
         async function adminSetBanner(on) {
             if (!canUseOwnerCmds()) { toast('That needs the admin role'); return; }
@@ -13520,7 +13606,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
                 case 'broadcast': {
                     if (!args.length) return 'usage: broadcast <message>';
                     try {
-                        const snap = await db.collection('users').limit(450).get();
+                        const snap = await fxWithTimeout(db.collection('users').limit(450).get(), 6000);
                         const batch = db.batch(); let n = 0;
                         snap.forEach(d => { batch.set(db.collection('notifications').doc(), { uid: d.id, fromUid: 'sigma-agent', fromName: 'Sigma', message: 'Sigma: ' + args.join(' '), createdAt: (typeof sv === 'function') ? sv() : new Date(), read: false }); n++; });
                         if (n) await batch.commit();
