@@ -15293,7 +15293,10 @@ initAegisChat=async function(){
         queueNoticeOpen: false, consoleListOpen: false, primeReason: '', primeClaims: null, primeHealTried: false, msgsError: '', sendError: '',
         threadUser: null, threadReq: null, requests: [], unsubThreadUser: null, unsubThreadReq: null, unsubReq: null, shownReq: {}, updateDoc: null,
         /* attachments + charge sync */
-        files: [], staging: false, activeCharge: null, answeredReq: {}, lastRequests: [], reqError: ''
+        files: [], staging: false, activeCharge: null, answeredReq: {}, lastRequests: [], reqError: '',
+        /* user-side clarity: live connection, chosen tool, free-chat mode */
+        connected: null, connError: '', unsubConn: null, perThreadUnsub: null,
+        tool: null, freeChat: false, pickerOpen: false, perThreadUid: '', queueBusy: false
     };
 
     var $ = function (id) { return document.getElementById(id); };
@@ -16238,7 +16241,59 @@ initAegisChat=async function(){
         .pp-chargecard .pp-ct{font-size:.8rem;color:var(--text)}
         .pp-chargecard .pp-cs{font-size:.6rem;color:var(--text-faint)}
         .pp-chargecard .pp-buy{align-self:flex-start;margin-top:3px}
-        `;
+
+        /* ---- user-side clarity: live status, tool chip, picker, waiting bubble ---- */
+        .pp-status .pp-dot{background:var(--text-faint)}
+        .pp-status.live .pp-dot{background:#00ff88;box-shadow:0 0 8px rgba(0,255,136,.9)}
+        .pp-status.live #ppStatusText{color:#9dffce}
+        .pp-status.connecting .pp-dot{background:#ffd700;animation:ppPulse 1.2s infinite}
+        .pp-status.connecting #ppStatusText{color:#ffe9a3}
+        .pp-status.off .pp-dot{background:#ff5c8a;box-shadow:0 0 8px rgba(255,92,138,.9)}
+        .pp-status.off #ppStatusText{color:#ffb3cf}
+        .pp-status.busy .pp-dot{background:var(--pp-gold)}
+        .pp-status small.stamp{color:var(--text-faint);font-size:.56rem;margin-left:6px}
+        .pp-toolchiprow{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 7px}
+        .pp-toolchip{display:inline-flex;align-items:center;gap:6px;font-size:.62rem;border-radius:8px;padding:4px 9px;
+            border:1px solid rgba(0,212,255,.38);background:rgba(0,212,255,.09);color:var(--pp-cyan);font-family:var(--font)}
+        .pp-toolchip b{font-weight:800}
+        .pp-toolchip free{color:#00ff88}
+        .pp-toolchip.free{border-color:rgba(0,255,136,.4);background:rgba(0,255,136,.09);color:#00ff88}
+        .pp-toolchip button{appearance:none;background:none;border:none;color:inherit;cursor:pointer;font-size:.85rem;line-height:1;padding:0 1px;opacity:.75}
+        .pp-toolchip button:hover{opacity:1}
+        .pp-freebtn{appearance:none;cursor:pointer;font:700 .6rem var(--font);padding:4px 9px;border-radius:8px;
+            border:1px solid var(--border);background:rgba(2,1,8,.5);color:var(--text-dim)}
+        .pp-freebtn.on{border-color:rgba(0,255,136,.5);background:rgba(0,255,136,.12);color:#00ff88}
+        .pp-sheet{position:fixed;inset:0;z-index:2147483000;display:none;align-items:flex-end;justify-content:center;
+            background:rgba(4,2,10,.72)}
+        .pp-sheet.on{display:flex}
+        .pp-sheetcard{width:100%;max-width:560px;max-height:80vh;overflow:auto;background:linear-gradient(180deg,#140b2a,#0b0618);
+            border:1px solid rgba(0,212,255,.28);border-bottom:none;border-radius:16px 16px 0 0;padding:14px 14px 18px;
+            box-shadow:0 -20px 60px rgba(0,0,0,.6);animation:ppSheetUp .18s ease-out}
+        @keyframes ppSheetUp{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+        .pp-sheethead{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+        .pp-sheethead h4{margin:0;font-size:.86rem;color:var(--text)}
+        .pp-sheethead button{margin-left:auto;appearance:none;background:none;border:none;color:var(--text-dim);font-size:1.1rem;cursor:pointer}
+        .pp-sheetsub{font-size:.65rem;color:var(--text-faint);line-height:1.5;margin:0 0 10px}
+        .pp-pickgroup{font-size:.55rem;letter-spacing:1.6px;text-transform:uppercase;color:var(--text-faint);font-weight:800;margin:12px 0 6px}
+        .pp-pickitem{display:flex;align-items:center;gap:9px;width:100%;text-align:left;appearance:none;cursor:pointer;
+            border:1px solid var(--border);background:rgba(2,1,8,.5);border-radius:10px;padding:9px 11px;margin-bottom:6px;color:var(--text)}
+        .pp-pickitem:hover{border-color:rgba(0,212,255,.45);background:rgba(0,212,255,.07)}
+        .pp-pickitem.on{border-color:rgba(0,212,255,.6);background:rgba(0,212,255,.12)}
+        .pp-pickitem .pp-pn{font-size:.76rem;font-weight:800}
+        .pp-pickitem .pp-pd{font-size:.6rem;color:var(--text-faint);margin-top:1px}
+        .pp-pickitem .pp-pc{margin-left:auto;font-family:var(--font-mono);font-size:.62rem;color:var(--pp-gold);white-space:nowrap}
+        .pp-pickitem.free .pp-pc{color:#00ff88}
+        .pp-sheetwarn{margin-top:10px;font-size:.62rem;line-height:1.55;color:#ffe9a3;background:rgba(255,215,0,.07);
+            border:1px solid rgba(255,215,0,.28);border-radius:9px;padding:9px 10px}
+        .pp-waitbubble{display:flex;align-items:center;gap:8px;font-size:.64rem;color:var(--pp-gold);
+            background:rgba(255,215,0,.06);border:1px dashed rgba(255,215,0,.3);border-radius:10px;padding:8px 11px;margin:10px 0 2px}
+        .pp-waitbubble .pp-qdot{width:6px;height:6px;border-radius:50%;background:var(--pp-gold);animation:ppPulse 1.6s infinite}
+        .pp-msg .pp-tooltag{font-size:.52rem;font-weight:800;letter-spacing:.6px;border-radius:5px;padding:1px 5px;
+            border:1px solid rgba(0,212,255,.4);color:var(--pp-cyan);margin-left:5px}
+        .pp-msg .pp-freetag{font-size:.52rem;font-weight:800;letter-spacing:.6px;border-radius:5px;padding:1px 5px;
+            border:1px solid rgba(0,255,136,.4);color:#00ff88;margin-left:5px}
+        .pp-deliv{font-size:.55rem;color:var(--text-faint);margin-left:6px}
+                `;
         var style = document.createElement('style');
         style.id = 'ppStyles';
         style.textContent = css;
@@ -16267,7 +16322,7 @@ initAegisChat=async function(){
             + '<div class="pp-avatar">AP</div>'
             + '<div class="pp-id">'
             + '  <div class="pp-name">Aegis Prime <span class="pp-pro">PRO</span></div>'
-            + '  <div class="pp-status" id="ppStatus"><span class="pp-dot"></span><span id="ppStatusText">Online · replies can take a while</span></div>'
+            + '  <div class="pp-status connecting" id="ppStatus"><span class="pp-dot"></span><span id="ppStatusText">Connecting to the message server…</span></div>'
             + '</div>'
             + '<div class="pp-spacer"></div>'
             + '<button class="pp-chipbtn gold" id="ppBalanceBtn" type="button"><span class="pp-gem"></span><span id="ppBalance">0</span> credits</button>'
@@ -16279,6 +16334,8 @@ initAegisChat=async function(){
     function composerHTML(placeholder) {
         return '<div class="pp-composer">'
             + '  <div class="pp-attachbar" id="ppAttachBar"></div>'
+            + '  <div class="pp-toolchiprow" id="ppToolRow"><span id="ppToolChip"></span>'
+            + '    <button class="pp-freebtn" id="ppFreeBtn" type="button" title="Chat with no tools and no charge">Free chat</button></div>'
             + '  <div class="pp-inputrow">'
             + '    <button class="pp-plus" id="ppPlus" type="button" title="Tools & shortcuts">+</button>'
             + '    <button class="pp-clip" id="ppClip" type="button" title="Attach files (or paste / drop them here)">'
@@ -16374,9 +16431,10 @@ initAegisChat=async function(){
         var plus = $('ppPlus');
         if (plus) plus.onclick = function () {
             if (S.primeMode) { var t = $('ppListToggle'); if (t) t.click(); return; }
-            var tools = $('primeTools');
-            if (tools) tools.classList.toggle('open');
+            openToolPicker();
         };
+        var freeBtn = $('ppFreeBtn');
+        if (freeBtn) freeBtn.onclick = function () { setFreeChat(!S.freeChat); toast(S.freeChat ? 'Free chat on · no tools, no charge' : 'Free chat off'); };
         var lt = $('ppListToggle');
         if (lt) lt.onclick = function () { var g = $('ppCGrid'); if (g) g.classList.toggle('showlist'); };
 
@@ -16407,7 +16465,10 @@ initAegisChat=async function(){
         bindComposerAttachments();
         setMode(S.mode || 'text');
         renderBalance();
+        renderToolChip();
         renderCostLine();
+        startConnWatch();
+        renderStatusLine();
         renderPrimeFeed();
         renderPendingBar();
     }
@@ -16417,17 +16478,34 @@ initAegisChat=async function(){
             b.onclick = function () {
                 var cmd = b.getAttribute('data-cmd') || '';
                 var mode = b.getAttribute('data-mode') || 'text';
-                setMode(mode);
                 var input = $('primeInput');
-                if (!input) return;
-                if (mode === 'tool' && cmd) { sendPrime(cmd); return; }
-                input.value = cmd; input.focus(); autoGrow(input); updateCostLine();
+                if (/^\/clear$/i.test(cmd)) {
+                    setMode(mode);
+                    if (input) { input.value = '/clear'; input.focus(); autoGrow(input); }
+                    updateCostLine();
+                    return;
+                }
+                /* a tool click now attaches the tool to the next message instead of
+                   firing a paid request immediately (that surprised people) */
+                var t = allTools().filter(function (x) { return String(x.cmd).trim() === cmd.trim(); })[0] || null;
+                if (t) {
+                    S.tool = t; S.freeChat = false;
+                    setMode(mode);
+                    renderToolChip();
+                    updateCostLine();
+                    toast(t.label + ' attached to your next message');
+                } else if (input) {
+                    setMode(mode);
+                    input.value = cmd; input.focus(); autoGrow(input); updateCostLine();
+                }
+                var tools = $('primeTools');
+                if (tools) tools.classList.remove('open');
             };
         });
     }
 
-    function buildTools() {
-        var groups = [
+    function toolGroups() {
+        return [
             {
                 name: 'Core', items: [
                     { label: 'Status', desc: 'Live system state', cmd: '/status', mode: 'tool', cost: 50 },
@@ -16461,6 +16539,25 @@ initAegisChat=async function(){
                 ]
             }
         ];
+    }
+
+    function allTools() {
+        var out = [];
+        toolGroups().forEach(function (g) {
+            g.items.forEach(function (it) {
+                out.push({ id: (it.cmd || '').trim().replace(/^\//, '') || it.label.toLowerCase(), label: it.label, desc: it.desc, cmd: it.cmd, mode: it.mode, cost: num(it.cost) });
+            });
+        });
+        return out;
+    }
+
+    function findTool(id) {
+        var hit = allTools().filter(function (t) { return t.id === id; })[0] || null;
+        return hit;
+    }
+
+    function buildTools() {
+        var groups = toolGroups();
         var html = '';
         groups.forEach(function (g) {
             html += '<div class="pp-tgroup"><h5>' + esc(g.name) + '</h5>';
@@ -16795,7 +16892,153 @@ initAegisChat=async function(){
         } catch (e) {}
     }
 
+    /* ================================================================
+       4b. TOOL PICKER, FREE CHAT AND THE LIVE STATUS LINE
+       ================================================================ */
+    var FREE_TOOL = { id: 'free', label: 'Free chat', desc: 'No tools at all · 0 credits · replies can be slower', cmd: '', mode: 'text', cost: 0 };
+    var PLAIN_TOOL = { id: 'chat', label: 'Plain message', desc: 'Just talk · no tool selected', cmd: '', mode: 'text', cost: COSTS.text };
+
+    function renderToolChip() {
+        var row = $('ppToolRow');
+        if (!row) return;
+        var chip = $('ppToolChip');
+        var free = $('ppFreeBtn');
+        if (free) free.classList.toggle('on', !!S.freeChat);
+        if (!chip) return;
+        if (S.freeChat) {
+            chip.innerHTML = '<span class="pp-toolchip free"><b>Free chat</b> · no tools · 0 credits'
+                + '<button type="button" id="ppToolClear" title="Turn free chat off">&times;</button></span>';
+        } else if (S.tool) {
+            chip.innerHTML = '<span class="pp-toolchip"><b>' + esc(S.tool.label) + '</b> · ' + fmt(S.tool.cost) + ' credits'
+                + '<button type="button" id="ppToolClear" title="Clear the tool">&times;</button></span>';
+        } else {
+            chip.innerHTML = '';
+        }
+        var clear = $('ppToolClear');
+        if (clear) clear.onclick = function () { clearTool(); };
+    }
+
+    function pickerHTML() {
+        var html = '<div class="pp-sheetcard" role="dialog" aria-label="Choose a tool">'
+            + '<div class="pp-sheethead"><h4>What should Aegis use?</h4><button type="button" id="ppSheetClose" aria-label="Close">&times;</button></div>'
+            + '<p class="pp-sheetsub">Pick one tool and it is attached to your next message, so Aegis knows exactly what to run. Pick nothing to just talk.</p>'
+            + '<div class="pp-pickgroup">No tool</div>';
+        [FREE_TOOL, PLAIN_TOOL].forEach(function (t) {
+            var on = (t.id === 'free' && S.freeChat) || (t.id === 'chat' && !S.freeChat && !S.tool);
+            html += '<button class="pp-pickitem' + (on ? ' on' : '') + (t.id === 'free' ? ' free' : '') + '" type="button" data-pick="' + esc(t.id) + '">'
+                + '<span class="pp-pav"></span><span><span class="pp-pn">' + esc(t.label) + '</span>'
+                + '<span class="pp-pd">' + esc(t.desc) + '</span></span>'
+                + '<span class="pp-pc">' + (t.cost ? fmt(t.cost) + 'c' : '0c') + '</span></button>';
+        });
+        toolGroups().forEach(function (g) {
+            html += '<div class="pp-pickgroup">' + esc(g.name) + '</div>';
+            g.items.forEach(function (item) {
+                var id = (item.cmd || '').trim().replace(/^\//, '') || item.label.toLowerCase();
+                var on = !!(S.tool && S.tool.id === id);
+                html += '<button class="pp-pickitem' + (on ? ' on' : '') + '" type="button" data-pick="' + esc(id) + '">'
+                    + '<span><span class="pp-pn">' + esc(item.label) + '</span>'
+                    + '<span class="pp-pd">' + esc(item.desc) + '</span></span>'
+                    + '<span class="pp-pc">' + (item.cost ? fmt(item.cost) + 'c' : 'free') + '</span></button>';
+            });
+        });
+        html += '<div class="pp-sheetwarn">Running a tool costs credits every time it is used. If your balance runs out mid-task the reply can stall or stop, so keep a buffer or switch to Free chat. Free chat never uses a tool and never charges.</div>'
+            + '</div>';
+        return html;
+    }
+
+    function openToolPicker() {
+        if (isPrimeAccount()) return;
+        var host = $('ppToolSheet');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'ppToolSheet';
+            host.className = 'pp-sheet';
+            document.body.appendChild(host);
+            host.addEventListener('click', function (e) { if (e.target === host) closeToolPicker(); });
+        }
+        host.innerHTML = pickerHTML();
+        host.classList.add('on');
+        S.pickerOpen = true;
+        var close = $('ppSheetClose');
+        if (close) close.onclick = function () { closeToolPicker(); };
+        qsa('.pp-pickitem', host).forEach(function (b) {
+            b.onclick = function () { pickTool(b.getAttribute('data-pick')); };
+        });
+    }
+
+    function closeToolPicker() {
+        var host = $('ppToolSheet');
+        if (host) host.classList.remove('on');
+        S.pickerOpen = false;
+    }
+
+    function pickTool(id) {
+        if (id === 'free') { setFreeChat(true); }
+        else if (id === 'chat') { S.freeChat = false; S.tool = null; setMode('text'); }
+        else {
+            var t = findTool(id);
+            if (t) { S.tool = t; S.freeChat = false; setMode(t.mode); }
+        }
+        closeToolPicker();
+        renderToolChip();
+        updateCostLine();
+        var box = $('primeInput');
+        if (box) box.focus();
+        toast(S.freeChat ? 'Free chat on · no tools, no charge' : (S.tool ? S.tool.label + ' attached to your next message' : 'Plain message · ' + fmt(costOf(S.mode)) + ' credits'));
+    }
+
+    function clearTool() {
+        S.tool = null; S.freeChat = false;
+        setMode('text');
+        renderToolChip();
+        updateCostLine();
+    }
+
+    function setFreeChat(on) {
+        S.freeChat = !!on;
+        if (S.freeChat) S.tool = null;
+        renderToolChip();
+        updateCostLine();
+    }
+
+    /* ---------- live connection status ---------- */
+    function startConnWatch() {
+        if (S.unsubConn) return;
+        var db = msgDb();
+        if (!db) { renderStatusLine(); return; }
+        try {
+            S.unsubConn = db.collection('.info').doc('connected').onSnapshot(function (doc) {
+                var d = doc && doc.exists ? doc.data() : null;
+                S.connected = !!(d && d.connected);
+                S.connError = '';
+                renderStatusLine();
+            }, function (err) {
+                S.connError = (err && (err.code || err.message)) || 'status-unavailable';
+                S.connected = navigator.onLine === false ? false : null;
+                renderStatusLine();
+            });
+        } catch (e) { S.connError = 'status-unavailable'; renderStatusLine(); }
+        window.addEventListener('online', function () { S.connected = null; renderStatusLine(); });
+        window.addEventListener('offline', function () { S.connected = false; renderStatusLine(); });
+    }
+
+    function renderStatusLine() {
+        var st = $('ppStatus'), txt = $('ppStatusText');
+        if (!st || !txt) return;
+        var state, label;
+        if (!S.user) { state = 'off'; label = 'Not signed in · sign in to chat with Aegis Prime'; }
+        else if (S.connected === false) { state = 'off'; label = 'Offline · messages will send when you reconnect'; }
+        else if (S.connected === null) { state = 'connecting'; label = 'Connecting to the message server…'; }
+        else { state = 'live'; label = 'Live · connected as ' + displayName(); }
+        st.classList.remove('live', 'connecting', 'off');
+        st.classList.add(state);
+        st.classList.toggle('busy', !!S.queueBusy);
+        txt.textContent = (S.queueBusy && state === 'live') ? label + ' · Aegis is working through the queue' : label;
+    }
+
     function costOf(mode) {
+        if (S.freeChat) return 0;
+        if (S.tool) return num(S.tool.cost);
         return COSTS[mode] !== undefined ? COSTS[mode] : COSTS.text;
     }
 
@@ -16811,18 +17054,32 @@ initAegisChat=async function(){
         var line = $('ppCostLine');
         if (!line) return;
         var input = $('primeInput');
-        var mode = S.mode;
         if (isPrimeAccount()) {
             line.innerHTML = '<span class="pp-live">PRIME CONSOLE</span> · unlimited · messages are sent as <b>Aegis Prime</b> · no credit charge';
             if (input) input.placeholder = 'Prime console command... (commands run instantly from the buttons)';
             return;
         }
+        if (S.freeChat) {
+            line.innerHTML = '<span class="pp-live">FREE CHAT</span><span>·</span><span>no tools, <b>0 credits</b></span>'
+                + '<span>·</span><span style="opacity:.75">Aegis answers in plain conversation only</span>'
+                + '<span style="margin-left:auto;opacity:.7">Balance <b>' + fmt(S.credits) + '</b></span>';
+            if (input) input.placeholder = 'Free chat with Aegis Prime — no tools, no charge...';
+            return;
+        }
+        var mode = S.mode;
         var cost = costOf(mode);
         var affordable = S.credits >= cost;
-        line.innerHTML = '<span>Mode <b>' + esc(mode.toUpperCase()) + '</b></span><span>·</span><span>Costs <b>' + fmt(cost) + ' credits</b> per message</span><span>·</span><span>Balance <b>' + fmt(S.credits) + '</b></span>'
-            + (affordable ? '' : '<span class="pp-warn">· not enough credits — open the Shop</span>')
-            + '<span style="margin-left:auto;opacity:.7">Earn: ' + fmt(WEEKLY[S.tier]) + '/week on ' + esc(TIER_LABEL[S.tier]) + '</span>';
-        if (input) input.placeholder = mode === 'text' ? 'Message Aegis Prime...  (10 credits)' : 'Describe the ' + mode + ' task... (' + cost + ' credits)';
+        var toolName = S.tool ? ' <b>' + esc(S.tool.label) + '</b>' : '';
+        line.innerHTML = '<span>Mode <b>' + esc((S.tool ? S.tool.label : mode).toUpperCase()) + '</b></span><span>·</span>'
+            + '<span>Costs <b>' + fmt(cost) + ' credits</b> per message</span><span>·</span><span>Balance <b>' + fmt(S.credits) + '</b></span>'
+            + (affordable ? '' : '<span class="pp-warn">· not enough credits for this</span>')
+            + (S.tool ? '<span class="pp-warn">· if the balance runs out mid-task the reply can freeze</span>' : '')
+            + '<span style="margin-left:auto;opacity:.7">Earn ' + fmt(WEEKLY[S.tier]) + '/week on ' + esc(TIER_LABEL[S.tier]) + '</span>';
+        if (input) {
+            input.placeholder = S.tool
+                ? 'Tell Aegis what to do with ' + S.tool.label + '... (' + fmt(cost) + ' credits)'
+                : (mode === 'text' ? 'Message Aegis Prime...  (' + fmt(cost) + ' credits)' : 'Describe the ' + mode + ' task... (' + fmt(cost) + ' credits)');
+        }
     }
 
     /* ================================================================
@@ -16845,6 +17102,41 @@ initAegisChat=async function(){
         } else if (typeof window.showView === 'function') {
             try { window.showView('prime'); } catch (e) {}
         }
+    }
+
+    /* A user only needs their own thread. The shared channel listener caps at 300 docs,
+       so once the channel gets busy a person's own messages could fall outside the window
+       and appear to vanish. This listener is per-thread and merges by document id. */
+    function mergeMsgs(list) {
+        var by = {};
+        (S.msgs || []).forEach(function (m) { if (m && m.id) by[m.id] = m; });
+        (list || []).forEach(function (m) { if (m && m.id) by[m.id] = m; });
+        S.msgs = Object.keys(by).map(function (k) { return by[k]; });
+        S.msgs.sort(function (a, b) { return msOf(a.timestamp) - msOf(b.timestamp); });
+        buildThreads();
+    }
+
+    function watchMyThread(uid) {
+        if (S.primeMode) return;
+        uid = uid || myThread();
+        if (!uid) return;
+        if (S.perThreadUid === uid && S.perThreadUnsub) return;
+        if (S.perThreadUnsub) { try { S.perThreadUnsub(); } catch (e) {} S.perThreadUnsub = null; }
+        S.perThreadUid = uid;
+        var db = msgDb();
+        if (!db) return;
+        try {
+            S.perThreadUnsub = db.collection('messages')
+                .where('channelId', '==', CHANNEL)
+                .where('primeThread', '==', uid)
+                .limit(200)
+                .onSnapshot(function (snap) {
+                    var got = snap.docs.map(function (d) { var m = d.data() || {}; m.id = d.id; return m; });
+                    mergeMsgs(got);
+                    renderPrimeFeed();
+                    renderQueueBar(threadMessages(uid));
+                }, function () { /* index missing: the shared listener still covers this */ });
+        } catch (e) {}
     }
 
     function initPrimeChat() {
@@ -16889,10 +17181,15 @@ initAegisChat=async function(){
                 plain();
             });
         } catch (e) { plain(); }
+        if (!S.primeMode) { try { watchMyThread(myThread()); } catch (e) {} }
+        try { startConnWatch(); } catch (e) {}
+        try { renderStatusLine(); } catch (e) {}
     }
 
     function stopPrimeChat() {
         if (S.unsubMsgs) { try { S.unsubMsgs(); } catch (e) {} S.unsubMsgs = null; }
+        if (S.perThreadUnsub) { try { S.perThreadUnsub(); } catch (e) {} S.perThreadUnsub = null; }
+        S.perThreadUid = '';
         S.msgs = [];
         if ($('primeFeed')) renderPrimeFeed();
     }
@@ -16934,7 +17231,10 @@ initAegisChat=async function(){
             + '<div class="pp-av">' + esc(ai ? 'AP' : initials(name)) + '</div>'
             + '<div class="pp-bubble"><div class="pp-meta"><b>' + esc(name) + '</b>'
             + (ai ? '<span class="pp-tag">PRIME</span>' : '')
+            + (m.primeTool && m.primeTool.label ? '<span class="pp-tooltag">TOOL · ' + esc(m.primeTool.label) + '</span>' : '')
+            + (m.primeFreeChat ? '<span class="pp-freetag">FREE CHAT</span>' : '')
             + '<time>' + esc(timeOf(m.timestamp)) + '</time>'
+            + (mine ? '<span class="pp-deliv">sent</span>' : '')
             + (m.primeCost ? '<span class="pp-cost">-' + fmt(m.primeCost) + 'c</span>' : '')
             + '</div>' + (text.trim() ? '<div class="pp-text">' + esc(text) + '</div>' : '')
             + attachmentsHTML(atts) + '</div></div>';
@@ -16964,6 +17264,14 @@ initAegisChat=async function(){
                     + 'No messages yet.<br><span style="font-size:.66rem;opacity:.75">Say hello — the first message includes a quick note about reply times.</span></div>';
             }
             mine.forEach(function (m) { html += msgHTML(m); });
+            var realMsgs = mine.filter(function (m) { return !isSysMsg(m); });
+            var lastReal = realMsgs.length ? realMsgs[realMsgs.length - 1] : null;
+            if (lastReal && !isAiMsg(lastReal)) {
+                var waited = Math.max(0, Math.round((Date.now() - msOf(lastReal.timestamp)) / 60000));
+                html += '<div class="pp-waitbubble"><span class="pp-qdot"></span><span><b>Sent</b> · waiting for Aegis Prime'
+                    + (waited >= 1 ? ' — ' + waited + ' min so far' : '')
+                    + '. Replies are queued one person at a time, so this can take a while.</span></div>';
+            }
             var pend = (S.requests || []).filter(function (r) { return r.status === 'pending'; })[0];
             if (pend) html += chargeCardHTML(pend);
             feed.innerHTML = html;
@@ -17025,10 +17333,8 @@ initAegisChat=async function(){
         if (txt && queued) {
             txt.textContent = 'Queued · sent ' + timeOf(last.timestamp) + ' · Aegis Prime answers one person at a time, so this can take a while.';
         }
-        var status = $('ppStatus');
-        if (status) status.classList.toggle('busy', queued);
-        var st = $('ppStatusText');
-        if (st) st.textContent = queued ? 'Working through the queue' : 'Online · replies can take a while';
+        S.queueBusy = queued;
+        renderStatusLine();
     }
 
     function renderThreads() {
@@ -17207,7 +17513,7 @@ initAegisChat=async function(){
         if (!target) { toast('Pick a conversation on the left first.'); return; }
 
         var cost = prime ? 0 : costOf(S.mode);
-        if (!prime) {
+        if (!prime && cost > 0) {
             if (S.credits < cost) { toast('You need ' + fmt(cost) + ' credits for this message.'); openShop(); return; }
             S.sending = true;
             var charged = await chargeCredits(cost);
@@ -17234,6 +17540,9 @@ initAegisChat=async function(){
             primeThread: target,
             primeCost: cost,
             primeMode: S.mode,
+            primeTool: S.tool ? { id: S.tool.id, label: S.tool.label, cmd: S.tool.cmd || '', cost: num(S.tool.cost) } : null,
+            primeToolPrompt: S.tool ? ('Use the ' + S.tool.label + ' tool' + (S.tool.cmd ? ' (' + String(S.tool.cmd).trim() + ')' : '')) : (S.freeChat ? 'Free chat — do not use any tools' : ''),
+            primeFreeChat: !!S.freeChat,
             /* balance snapshot: lets Aegis see what the person had when they spoke */
             userCredits: num(S.credits),
             userTier: S.tier || 'free',
@@ -17250,11 +17559,13 @@ initAegisChat=async function(){
             if (input && override === undefined) { input.value = ''; autoGrow(input); }
             if (override === undefined) clearStagedFiles();
             S.draft = '';
+            if (S.tool && override === undefined) { /* one tool per message: keep the choice visible but re-confirm next time */ }
             if (prime) {
                 markSeen(target);
                 renderThreads();
                 renderConsoleHead();
             } else {
+                try { watchMyThread(target); } catch (e) {}
                 showPrimeTyping(true);
                 setTimeout(function () { showPrimeTyping(false); }, 3200);
                 var seenNotice = false;
@@ -18950,6 +19261,9 @@ initAegisChat=async function(){
         });
 
         window.addEventListener('SP1DER_PRIME_UPDATED', function () { try { renderPrimeFeed(); } catch (e) {} });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && S.pickerOpen) { closeToolPicker(); }
+    });
 
         window.SP1DER_PRIME = {
             version: VERSION,
@@ -18964,7 +19278,13 @@ initAegisChat=async function(){
             repaint: paintPrime,
             openPrime: function () { showPrimeView(); },
             threads: function () { return buildThreads(); },
-            selectThread: function (uid) { S.activeThread = uid; markSeen(uid); renderThreads(); renderConsoleHead(); renderPrimeFeed(); },
+            pickTool: function (id) { try { pickTool(id); return true; } catch (e) { return false; } },
+        clearTool: function () { try { clearTool(); } catch (e) {} },
+        openToolPicker: function () { try { openToolPicker(); } catch (e) {} },
+        closeToolPicker: function () { try { closeToolPicker(); } catch (e) {} },
+        freeChat: function (on) { try { setFreeChat(on === undefined ? !S.freeChat : !!on); } catch (e) {} return !!S.freeChat; },
+        connection: function () { return { connected: S.connected, error: S.connError, queue: !!S.queueBusy }; },
+        selectThread: function (uid) { S.activeThread = uid; markSeen(uid); renderThreads(); renderConsoleHead(); renderPrimeFeed(); },
             autoGrow: autoGrow,
             onKey: onKey,
             diagnose: primeDiagnose,
