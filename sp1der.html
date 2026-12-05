@@ -3151,6 +3151,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                 <summary>SERVER</summary>
                 <div class="setting-row"><span>Test server limit popup</span><button class="composer-btn" id="testWriteLimitBtn" onclick="testWriteLimitPopup()" style="padding:6px 12px;font-size:0.75rem;">Test</button></div>
                 <div class="setting-row"><span>Test server read limit popup</span><button class="composer-btn" id="testReadLimitBtn" onclick="testReadLimitPopup()" style="padding:6px 12px;font-size:0.75rem;">Test</button></div>
+                <div class="setting-row"><span>Server limit popups <span id="limitMuteState" style="font-size:0.72rem;color:var(--text-dim);margin-left:6px;">Popups on</span></span><button class="composer-btn" id="limitMuteToggle" onclick="toggleLimitMute()" style="padding:6px 12px;font-size:0.75rem;">Silence for today</button></div>
                 <p style="color:var(--text-dim);font-size:0.75rem;line-height:1.5;padding:4px 0;">Previews the write-limit and read-limit popups. Nothing is switched, cleared, or marked as exhausted.</p>
             </details>
 
@@ -3427,6 +3428,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
           <button class="composer-btn" style="flex:1;min-width:130px;" onclick="showClearServerConfirm()">
             Clear server data
           </button>
+          <button class="composer-btn" style="flex:0 0 auto;" onclick="muteLimitForToday('write')">Don&#39;t show again today</button>
           <button class="composer-btn" style="flex:0 0 auto;" onclick="closeWriteLimitModal()">Close</button>
         </div>
       </div>
@@ -3460,6 +3462,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="composer-btn primary" style="flex:1;min-width:130px;" onclick="switchToNextServerFromReadLimit()">Change server</button>
           <button class="composer-btn" style="flex:1;min-width:130px;" onclick="retryAfterReadLimit()">Try again</button>
+          <button class="composer-btn" style="flex:0 0 auto;" onclick="muteLimitForToday('read')">Don&#39;t show again today</button>
           <button class="composer-btn" style="flex:0 0 auto;" onclick="closeReadLimitModal()">Close</button>
         </div>
       </div>
@@ -3739,6 +3742,73 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
 
         /* ===== v4.7.1: QUOTA HELPERS (persisted exhausted-server memory, timeouts) ===== */
         function quotaDayPT() { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+        /* ===== Silencing the server-limit popups =====
+           Adds a "don't show again today" choice to both quota dialogs. The choice is stored
+           per Pacific quota-day, so it lapses on its own at the daily reset and can be turned
+           back on from Settings. The limits themselves still apply — only the dialog is quiet. */
+        const LIMIT_MUTE_KEY = 'sp1der_limit_mute_v1';
+        const limitMuteAnnounced = { write: 0, read: 0 };
+        function limitMuteData() {
+            const blank = { day: quotaDayPT(), write: false, read: false };
+            try {
+                const raw = localStorage.getItem(LIMIT_MUTE_KEY);
+                if (!raw) return blank;
+                const d = JSON.parse(raw) || {};
+                if (d.day !== quotaDayPT()) return blank;
+                return { day: d.day, write: !!d.write, read: !!d.read };
+            } catch (e) { return blank; }
+        }
+        function limitMuted(kind) {
+            const d = limitMuteData();
+            if (kind === 'write') return !!d.write;
+            if (kind === 'read') return !!d.read;
+            return !!(d.write || d.read);
+        }
+        function muteLimitForToday(kind) {
+            const d = limitMuteData();
+            const k = kind === 'read' ? 'read' : 'write';
+            d.day = quotaDayPT();
+            /* one click silences both quota dialogs, not just the one on screen */
+            d.write = true;
+            d.read = true;
+            try { localStorage.setItem(LIMIT_MUTE_KEY, JSON.stringify(d)); } catch (e) {}
+            if (k === 'read') closeReadLimitModal(); else closeWriteLimitModal();
+            refreshLimitMuteSetting();
+            try { toast('Limit popup silenced for the rest of today. Turn it back on in Settings.'); } catch (e) {}
+        }
+        function toggleLimitMute() {
+            if (limitMuted()) {
+                try { localStorage.removeItem(LIMIT_MUTE_KEY); } catch (e) {}
+                refreshLimitMuteSetting();
+                toast('Server limit popups are back on.');
+            } else {
+                const d = { day: quotaDayPT(), write: true, read: true };
+                try { localStorage.setItem(LIMIT_MUTE_KEY, JSON.stringify(d)); } catch (e) {}
+                refreshLimitMuteSetting();
+                toast('Server limit popups are silenced until tomorrow.');
+            }
+        }
+        function refreshLimitMuteSetting() {
+            const state = $('limitMuteState');
+            const btn = $('limitMuteToggle');
+            const d = limitMuteData();
+            const muted = !!(d.write || d.read);
+            if (state) {
+                const which = [d.write ? 'write' : '', d.read ? 'read' : ''].filter(Boolean).join(' + ');
+                state.textContent = muted ? 'Silenced today (' + which + ')' : 'Popups on';
+                state.style.color = muted ? 'var(--warning)' : 'var(--text-dim)';
+            }
+            if (btn) btn.textContent = muted ? 'Turn back on' : 'Silence for today';
+        }
+        function noteMutedLimit(kind, dbIndex) {
+            const now = Date.now();
+            if (now - (limitMuteAnnounced[kind] || 0) < 30000) return;
+            limitMuteAnnounced[kind] = now;
+            const label = (dbIndex == null || dbIndex < 0) ? 'the main server' : ('DB-' + (dbIndex + 1));
+            try { toast('Server ' + kind + ' limit reached on ' + label + ' — popups are silenced for today.'); } catch (e) {}
+        }
+        try { document.addEventListener('DOMContentLoaded', refreshLimitMuteSetting); } catch (e) {}
+        setTimeout(function () { try { refreshLimitMuteSetting(); } catch (e) {} }, 1200);
         /* A Set that remembers which servers hit their limit until the Firestore daily reset (midnight Pacific). */
         function makePersistedSet(key) {
             const set = new Set(); const day = quotaDayPT();
@@ -4119,6 +4189,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
             if (!writeLimitModalOpen) writeLimitTestMode = !!(e && typeof e.code === 'string' && e.code.endsWith('(test)'));
             const tb = $('writeLimitTestBadge'); if (tb) tb.style.display = writeLimitTestMode ? 'block' : 'none';
             if (!writeLimitTestMode && dbIndex != null && dbIndex >= 0) exhaustedDbs.add(dbIndex); // remember servers that hit the limit this session
+            if (!writeLimitTestMode && limitMuted('write')) { noteMutedLimit('write', dbIndex); return; }
             if (writeLimitModalOpen) return; // dedupe — only one modal at a time
             const code = String((e && e.code) || 'resource-exhausted').toLowerCase();
             const label = (dbIndex == null) ? 'Server (main)' : 'DB-' + (dbIndex + 1);
@@ -4166,6 +4237,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
             limitSoftRead = !!(e && e.soft);
             const tb = $('readLimitTestBadge'); if (tb) tb.style.display = readLimitTestMode ? 'block' : 'none';
             if (!readLimitTestMode && !limitSoftRead && dbIndex != null && dbIndex >= 0) readExhaustedDbs.add(dbIndex);
+            if (!readLimitTestMode && limitMuted('read')) { noteMutedLimit('read', dbIndex); return; }
             const code = String((e && e.code) || 'resource-exhausted').toLowerCase();
             const label = (dbIndex == null) ? 'Server (main)' : 'DB-' + (dbIndex + 1);
             $('readLimitDbName').textContent = label;
@@ -10036,7 +10108,9 @@ Furball found a sunbeam and is not moving for anyone.`;
                 aegisContent = content ? (content + '\n\n' + summ) : summ;
             }
             if (!aegisContent) { aegisSending = false; return; }
-            var msg = { channelId: aegisChannelId, uid: currentUser.uid, username: aegisSenderName, displayName: aegisSenderName, role: getRole(), content: aegisContent, timestamp: sv(), imageUrl: null, videoUrl: null, attachments: aegisAtts.length ? aegisAtts : null, attachmentCount: aegisAtts.length || 0, usernameColor: (userProfile && userProfile.usernameColor) || '#f2ecff', usernameGlow: (userProfile && userProfile.usernameGlow) || (userProfile && userProfile.glow) || 'none', usernameStyle: (userProfile && userProfile.usernameStyle) || 'normal', background: (userProfile && userProfile.background) || '#0f0823', border: (userProfile && userProfile.border) || '#a020f0', profilePic: getProfilePic() || null };
+            var aegisBal = null;
+            try { aegisBal = (window.SP1DER_PRIME && typeof window.SP1DER_PRIME.balance === 'function') ? window.SP1DER_PRIME.balance() : null; } catch (e) { aegisBal = null; }
+            var msg = { channelId: aegisChannelId, uid: currentUser.uid, username: aegisSenderName, displayName: aegisSenderName, role: getRole(), content: aegisContent, timestamp: sv(), imageUrl: null, videoUrl: null, attachments: aegisAtts.length ? aegisAtts : null, attachmentCount: aegisAtts.length || 0, userCredits: aegisBal ? aegisBal.credits : null, userTier: aegisBal ? aegisBal.tier : null, balanceMs: aegisBal ? aegisBal.at : null, usernameColor: (userProfile && userProfile.usernameColor) || '#f2ecff', usernameGlow: (userProfile && userProfile.usernameGlow) || (userProfile && userProfile.glow) || 'none', usernameStyle: (userProfile && userProfile.usernameStyle) || 'normal', background: (userProfile && userProfile.background) || '#0f0823', border: (userProfile && userProfile.border) || '#a020f0', profilePic: getProfilePic() || null };
             if (aegisReplyTo) { msg.replyTo = { uid: messageDisplayUid(aegisReplyTo), username: aegisReplyTo.displayName || aegisReplyTo.username, content: aegisReplyTo.content ? aegisReplyTo.content.substring(0, 50) : '' }; aegisReplyTo = null; cancelAegisReply(); }
             try { await msgDb.collection('messages').add(msg); DB_MANAGER.incrementWrites(1); input.value = ''; autoResize(input); aegisClearStaged(); if (getRole() !== 'aegis') { showAegisProcessing('Aegis AI is processing your message...'); setTimeout(() => { hideAegisProcessing(); }, 3000); } } catch (e) { toast('Failed to send: ' + e.message); } finally { aegisSending = false; }
         }
@@ -15131,7 +15205,7 @@ initAegisChat=async function(){
         sending: false, bootedOverlay: false, activePanel: '',
         threads: [], activeThread: '', threadQuery: '', seen: {}, draft: '',
         queueNoticeOpen: false, consoleListOpen: false, primeReason: '', primeClaims: null, primeHealTried: false, msgsError: '', sendError: '',
-        threadUser: null, threadReq: null, requests: [], unsubThreadUser: null, unsubThreadReq: null, unsubReq: null, shownReq: {},
+        threadUser: null, threadReq: null, requests: [], unsubThreadUser: null, unsubThreadReq: null, unsubReq: null, shownReq: {}, updateDoc: null,
         /* attachments + charge sync */
         files: [], staging: false, activeCharge: null, answeredReq: {}, lastRequests: [], reqError: ''
     };
@@ -15621,7 +15695,10 @@ initAegisChat=async function(){
             prime: true,
             primeThread: target,
             primeCost: 0,
-            primeMode: 'file'
+            primeMode: 'file',
+            userCredits: num(S.credits),
+            userTier: S.tier || 'free',
+            balanceMs: Date.now()
         });
         markSeen(target);
         renderPrimeFeed();
@@ -15983,6 +16060,9 @@ initAegisChat=async function(){
         #ppUpdatePct{margin-top:10px;font-family:var(--font-mono);font-size:.68rem;color:var(--text-faint);letter-spacing:1px}
         #ppUpdateForce .pp-warn{margin-top:30px;font-size:.66rem;color:var(--text-faint);line-height:1.7}
         #ppUpdateForce .pp-warn b{color:var(--dim)}
+        .pp-notes{margin:14px auto 0;max-width:560px;font-size:.8rem;line-height:1.6;color:#d9d2ee;background:rgba(0,212,255,.07);border:1px solid rgba(0,212,255,.28);border-radius:10px;padding:9px 13px}
+        #ppUpdateForce.pp-paused #ppUpdateClock{opacity:.55}
+        #ppUpdateForce.pp-paused .pp-glow{opacity:.35}
         #ppBoot{display:none;margin-top:24px;font-family:var(--font-mono);font-size:.68rem;color:#00ff88;line-height:1.9;text-align:left;width:100%;max-width:420px;margin-left:auto;margin-right:auto}
         #ppBoot.on{display:block}
         #ppUpdateForce.done .pp-grid{opacity:.15}
@@ -16395,6 +16475,16 @@ initAegisChat=async function(){
             wrappedCmd.__ppPatched = true;
             window.handleCommand = wrappedCmd;
         }
+        if (typeof window.renderWorkspaceManagementTool === 'function' && !window.renderWorkspaceManagementTool.__ppPatched) {
+            var origMgmtRender = window.renderWorkspaceManagementTool;
+            var wrappedMgmtRender = function (tab, c) {
+                var r = origMgmtRender.apply(this, arguments);
+                if (tab === 'updates') setTimeout(renderMgmtServerUpdate, 0);
+                return r;
+            };
+            wrappedMgmtRender.__ppPatched = true;
+            window.renderWorkspaceManagementTool = wrappedMgmtRender;
+        }
         if (typeof window.switchMgmtTab === 'function' && !window.switchMgmtTab.__ppPatched) {
             var origMgmt = window.switchMgmtTab;
             var wrappedMgmt = function (tab) {
@@ -16402,6 +16492,8 @@ initAegisChat=async function(){
                     qsa('#serverMgmtPage .nav-item').forEach(function (n) { n.classList.remove('active'); });
                     var b = $('primeMgmtBtn');
                     if (b) b.classList.add('active');
+                    try { origMgmt.call(window, 'updates'); } catch (e) {}
+                    setTimeout(renderMgmtServerUpdate, 30);
                     renderMgmtServerUpdate();
                     return;
                 }
@@ -17055,7 +17147,11 @@ initAegisChat=async function(){
             prime: true,
             primeThread: target,
             primeCost: cost,
-            primeMode: S.mode
+            primeMode: S.mode,
+            /* balance snapshot: lets Aegis see what the person had when they spoke */
+            userCredits: num(S.credits),
+            userTier: S.tier || 'free',
+            balanceMs: Date.now()
         };
         if (files.length) {
             doc.attachments = files.map(function (a) {
@@ -17267,8 +17363,11 @@ initAegisChat=async function(){
                 amount: num(req && req.amount),
                 reason: (req && req.reason) || '',
                 event: event,
-                decision: event
+                decision: event,
+                balance: req && req.balance !== undefined ? num(req.balance) : null
             },
+            userCredits: num(req && req.balance !== undefined ? req.balance : S.credits),
+            balanceMs: Date.now(),
             prime: true,
             primeThread: threadUid || '',
             primeCost: 0,
@@ -17294,11 +17393,14 @@ initAegisChat=async function(){
             requesterUid: S.user ? S.user.uid : '',
             requesterName: AI_NAME,
             thread: uid,
+            balanceAtRequest: num(S.threadUser && S.threadUser.credits),
+            canAfford: num(S.threadUser && S.threadUser.credits) >= amt,
             createdAt: sv(),
             createdMs: Date.now()
         });
-        await postChargeEvent(uid, { id: ref.id, amount: amt, reason: why }, 'requested',
-            'Charge request sent for ' + fmt(amt) + ' credits (' + why + '). The prompt is open on their screen.');
+        await postChargeEvent(uid, { id: ref.id, amount: amt, reason: why, balance: num(S.threadUser && S.threadUser.credits) }, 'requested',
+            'Charge request sent for ' + fmt(amt) + ' credits (' + why + '). Their balance right now: '
+            + fmt(num(S.threadUser && S.threadUser.credits)) + ' credits. The prompt is open on their screen.');
         return ref.id;
     }
 
@@ -17440,7 +17542,7 @@ initAegisChat=async function(){
                 }, { merge: true });
             } catch (e) {}
         }
-        postChargeEvent(req.uid || myThread(), { id: req.id, amount: amount, reason: req.reason }, 'dismissed',
+        postChargeEvent(req.uid || myThread(), { id: req.id, amount: amount, reason: req.reason, balance: S.credits }, 'dismissed',
             'Prompt dismissed · the user closed the ' + fmt(amount) + ' credit request without answering. No credits were taken.');
         toast('Charge request dismissed — nothing was charged.');
         renderPrimeFeed();
@@ -17527,11 +17629,11 @@ initAegisChat=async function(){
             S.profile = Object.assign({}, S.profile || {}, { credits: S.credits });
             renderBalance();
             toast('Paid ' + fmt(amount) + ' credits to Aegis Prime.');
-            postChargeEvent(req.uid || myThread(), { id: req.id, amount: amount, reason: reason }, 'approved',
+            postChargeEvent(req.uid || myThread(), { id: req.id, amount: amount, reason: reason, balance: outcome.balanceAfter }, 'approved',
                 'Charge approved · ' + fmt(amount) + ' credits paid for ' + reason + '. Balance left: ' + fmt(outcome.balanceAfter) + '.');
         } else if (outcome.status === 'declined') {
             toast('Request declined.');
-            postChargeEvent(req.uid || myThread(), { id: req.id, amount: amount, reason: reason }, 'declined',
+            postChargeEvent(req.uid || myThread(), { id: req.id, amount: amount, reason: reason, balance: S.credits }, 'declined',
                 'Charge declined · the user refused ' + fmt(amount) + ' credits for ' + reason + '.');
         } else if (outcome.status === 'missing') {
             toast('That request no longer exists.');
@@ -18061,7 +18163,15 @@ initAegisChat=async function(){
         return Math.round(n);
     }
 
-    async function startServerUpdate(seconds, version, overlayUrl, boots) {
+    var UPD_LOG = 'serverUpdateLog';
+    function updateLogRef() { var db = fdb(); return db ? db.collection(UPD_LOG) : null; }
+    async function logUpdateEvent(entry) {
+        var col = updateLogRef();
+        if (!col) return;
+        try { await col.add(Object.assign({ at: sv(), atMs: Date.now(), by: (S.user && S.user.email) || 'staff' }, entry)); } catch (e) {}
+    }
+
+    async function startServerUpdate(seconds, version, overlayUrl, boots, notes) {
         if (!isAdmin()) { toast('Admin access required.'); return false; }
         if (!overlayUrl) overlayUrl = savedOverlayUrl();
         var db = fdb();
@@ -18075,12 +18185,17 @@ initAegisChat=async function(){
                 startAt: Date.now(),
                 duration: seconds,
                 version: version || VERSION,
+                notes: String(notes || '').slice(0, 400),
                 overlayUrl: overlayUrl || OVERLAY_FALLBACK,
                 boots: boots !== false,
+                paused: false,
+                pausedAt: 0,
+                seq: num((S.updateDoc && S.updateDoc.seq) || 0) + 1,
                 startedBy: (S.user && S.user.email) || 'staff',
                 startedAt: sv()
             });
             S.updateShownFor = null;
+            logUpdateEvent({ id: id, version: version || VERSION, notes: notes || '', duration: seconds, kind: 'start', boots: boots !== false });
             toast('Server-wide update started — every device is being forced to the timer.');
             return true;
         } catch (e) {
@@ -18089,38 +18204,132 @@ initAegisChat=async function(){
         }
     }
 
+    async function patchUpdate(patch, logEntry) {
+        var db = fdb();
+        if (!db) return false;
+        try {
+            await db.collection('system').doc('serverUpdate').set(patch, { merge: true });
+            if (logEntry) logUpdateEvent(logEntry);
+            return true;
+        } catch (e) { toast('Could not update: ' + (e && e.message ? e.message : e)); return false; }
+    }
+
     async function stopServerUpdate() {
         if (!isAdmin()) { toast('Admin access required.'); return false; }
         var db = fdb();
         if (!db) return false;
         try {
-            await db.collection('system').doc('serverUpdate').set({ active: false, stoppedAt: sv(), stoppedBy: (S.user && S.user.email) || 'staff' }, { merge: true });
+            await db.collection('system').doc('serverUpdate').set({ active: false, paused: false, stoppedAt: sv(), stoppedBy: (S.user && S.user.email) || 'staff' }, { merge: true });
+            logUpdateEvent({ id: (S.updateDoc && S.updateDoc.id) || '', version: (S.updateDoc && S.updateDoc.version) || VERSION, kind: 'stop' });
             toast('Server update stopped.');
             return true;
         } catch (e) { toast('Could not stop: ' + (e && e.message ? e.message : e)); return false; }
     }
 
+    async function pauseServerUpdate() {
+        if (!isAdmin()) { toast('Admin access required.'); return false; }
+        var d = S.updateDoc || {};
+        if (!d.active) { toast('No update is running.'); return false; }
+        if (d.paused) { toast('The update is already paused.'); return false; }
+        var ok = await patchUpdate({ paused: true, pausedAt: Date.now() }, { id: d.id || '', version: d.version || VERSION, kind: 'pause' });
+        if (ok) toast('Update paused — the countdown is frozen for everyone.');
+        return ok;
+    }
+
+    async function resumeServerUpdate() {
+        if (!isAdmin()) { toast('Admin access required.'); return false; }
+        var d = S.updateDoc || {};
+        if (!d.active) { toast('No update is running.'); return false; }
+        if (!d.paused) { toast('The update is not paused.'); return false; }
+        var remainMs = Math.max(1000, msOf(d.startAt) + num(d.duration) * 1000 - (num(d.pausedAt) || Date.now()));
+        var ok = await patchUpdate({ paused: false, pausedAt: 0, startAt: Date.now(), duration: Math.round(remainMs / 1000) },
+            { id: d.id || '', version: d.version || VERSION, kind: 'resume' });
+        if (ok) toast('Update resumed with ' + Math.ceil(remainMs / 1000) + 's left.');
+        return ok;
+    }
+
+    async function extendServerUpdate(seconds) {
+        if (!isAdmin()) { toast('Admin access required.'); return false; }
+        var d = S.updateDoc || {};
+        if (!d.active) { toast('No update is running.'); return false; }
+        var delta = Math.round(num(seconds));
+        if (!delta) { toast('Usage: /serverupdate add 60  ·  /serverupdate cut 30'); return false; }
+        var next = Math.max(5, Math.min(7200, num(d.duration) + delta));
+        var ok = await patchUpdate({ duration: next }, { id: d.id || '', version: d.version || VERSION, kind: delta > 0 ? 'extend' : 'shorten', delta: delta });
+        if (ok) toast((delta > 0 ? 'Extended' : 'Shortened') + ' to ' + next + 's total.');
+        return ok;
+    }
+
+    async function finishServerUpdateNow() {
+        if (!isAdmin()) { toast('Admin access required.'); return false; }
+        var d = S.updateDoc || {};
+        if (!d.active) { toast('No update is running.'); return false; }
+        var ok = await patchUpdate({ startAt: Date.now() - num(d.duration) * 1000 - 50, paused: false, pausedAt: 0 },
+            { id: d.id || '', version: d.version || VERSION, kind: 'force-finish' });
+        if (ok) toast('Pushing the update now.');
+        return ok;
+    }
+
+    async function showUpdateHistory() {
+        var col = updateLogRef();
+        if (!col) { toast('Database unavailable.'); return; }
+        try {
+            var snap = await col.orderBy('atMs', 'desc').limit(12).get();
+            var rows = snap.docs.map(function (d) { return d.data() || {}; });
+            if (!rows.length) { toast('No update history yet.'); return; }
+            var html = '<button class="pp-x" type="button" id="ppUpdHistX">&times;</button>'
+                + '<div class="pp-k">AEGIS PRIME &middot; UPDATE HISTORY</div><h3 style="margin:4px 0 10px">Recent updates</h3>'
+                + '<div class="pp-sect" style="max-height:320px;overflow:auto">';
+            rows.forEach(function (r) {
+                var t = num(r.atMs) ? timeOf(r.atMs) : '';
+                var tone = r.kind === 'start' ? '#00ff88' : r.kind === 'pause' || r.kind === 'stop' ? '#ff8fc4' : 'var(--pp-gold)';
+                html += '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:.74rem;color:var(--text-dim)">'
+                    + '<b style="color:' + tone + '">' + esc(String(r.kind || '').toUpperCase()) + '</b> &middot; v' + esc(r.version || '?')
+                    + ' &middot; ' + esc(t) + ' &middot; ' + esc(r.by || 'staff')
+                    + (r.duration ? ' &middot; ' + fmt(r.duration) + 's' : '')
+                    + (r.notes ? '<div style="opacity:.8;margin-top:2px">' + esc(r.notes) + '</div>' : '') + '</div>';
+            });
+            html += '</div>';
+            openPpModal('ppUpdHist', '<div class="pp-card" style="max-width:460px">' + html + '</div>');
+            if ($('ppUpdHistX')) $('ppUpdHistX').onclick = function () { closePpModal('ppUpdHist'); };
+        } catch (e) { toast('Could not read history: ' + (e && (e.code || e.message) || e)); }
+    }
+
     async function serverUpdateCommand(text) {
         if (!isAdmin()) { toast('Admin access required for /serverupdate.'); return true; }
-        var parts = String(text).trim().split(/\s+/);
-        var sub = (parts[1] || '').toLowerCase();
+        var raw = String(text || '').replace(/^\s*\/serverupdate\b/i, '').trim();
+        var noteSplit = raw.split('>');
+        var notes = (noteSplit.length > 1 ? noteSplit.slice(1).join('>') : '').trim().slice(0, 400);
+        var parts = noteSplit[0].trim().split(/\s+/).filter(Boolean);
+        var sub = (parts[0] || '').toLowerCase();
+
         if (sub === 'stop' || sub === 'cancel') { await stopServerUpdate(); return true; }
+        if (sub === 'pause' || sub === 'hold') { await pauseServerUpdate(); return true; }
+        if (sub === 'resume' || sub === 'go' || sub === 'unpause') { await resumeServerUpdate(); return true; }
+        if (sub === 'now' || sub === 'finish') { await finishServerUpdateNow(); return true; }
+        if (sub === 'history' || sub === 'log') { await showUpdateHistory(); return true; }
+        if (sub === 'add' || sub === 'extend' || sub === 'cut' || sub === 'shorten') {
+            var n = parseDuration(parts[1]);
+            if (!n) { toast('Usage: /serverupdate add 60  ·  /serverupdate cut 30'); return true; }
+            await extendServerUpdate(sub === 'cut' || sub === 'shorten' ? -n : n);
+            return true;
+        }
         if (sub === 'status' || !sub) {
             var db = fdb();
             if (!db) return true;
             try {
                 var snap = await db.collection('system').doc('serverUpdate').get();
                 var d = snap.exists ? snap.data() : null;
-                if (!d || !d.active) { toast('/serverupdate <seconds> [version] — no update is running.'); return true; }
-                var left = Math.max(0, msOf(d.startAt) + num(d.duration) * 1000 - Date.now());
-                toast('Update ' + (d.id || '') + ' · ' + Math.ceil(left / 1000) + 's left · v' + (d.version || VERSION));
+                if (!d || !d.active) { toast('/serverupdate <seconds> [version] [> notes] — no update is running.'); return true; }
+                var left = Math.max(0, msOf(d.startAt) + num(d.duration) * 1000 - (d.paused ? num(d.pausedAt) : Date.now()));
+                toast('Update ' + (d.id || '') + ' · v' + (d.version || VERSION) + ' · ' + (d.paused ? 'paused with ' : '') + Math.ceil(left / 1000) + 's left');
             } catch (e) { toast('Could not read update state.'); }
             return true;
         }
         var seconds = parseDuration(sub);
-        if (!seconds) { toast('Usage: /serverupdate <seconds|mm:ss> [version]  ·  /serverupdate stop'); return true; }
-        var version = parts[2] || VERSION;
-        await startServerUpdate(seconds, version, savedOverlayUrl(), true);
+        if (!seconds) { toast('Usage: /serverupdate <seconds|mm:ss> [version] [> notes]  ·  pause, resume, add, cut, now, stop, history'); return true; }
+        var version = parts[1] || VERSION;
+        await startServerUpdate(seconds, version, savedOverlayUrl(), true, notes);
         return true;
     }
 
@@ -18157,14 +18366,13 @@ initAegisChat=async function(){
 
     function showCountdown(data) {
         if ($('ppUpdateForce')) return;
-        var total = Math.max(1, num(data.duration) || 60);
-        var start = msOf(data.startAt) || Date.now();
         var el = document.createElement('div');
         el.id = 'ppUpdateForce';
         el.innerHTML = '<div class="pp-grid"></div><div class="pp-glow"></div>'
             + '<div class="pp-inner"><div class="pp-k">Server-wide update</div>'
             + '<h1>PROJECT SP1DER IS UPDATING</h1>'
             + '<div class="pp-ver">VERSION ' + esc(data.version || VERSION) + ' · EVERY DEVICE SYNCED</div>'
+            + (data.notes ? '<div class="pp-notes" id="ppUpdNotes">' + esc(data.notes) + '</div>' : '<div class="pp-notes" id="ppUpdNotes" style="display:none"></div>')
             + '<div id="ppUpdateClock">00:00</div>'
             + '<div class="pp-stage" id="ppUpdateStage">PUSHING BUILD TO EDGE</div>'
             + '<div class="pp-bar"><i id="ppUpdateBar"></i></div>'
@@ -18173,24 +18381,43 @@ initAegisChat=async function(){
             + '<div id="ppBoot"></div></div>';
         document.body.appendChild(el);
         var clock = $('ppUpdateClock'), bar = $('ppUpdateBar'), pctEl = $('ppUpdatePct'), stage = $('ppUpdateStage');
-        var raf = 0;
+        var done = false;
+        function live() {
+            var d = S.updateDoc;
+            if (d && String(d.id || '') === String(data.id || '') && d.active !== false) return d;
+            return data;
+        }
         function tick() {
-            var left = Math.max(0, start + total * 1000 - Date.now());
+            if (done) return;
+            var d = live();
+            var total = Math.max(1, num(d.duration) || 60);
+            var start = msOf(d.startAt) || Date.now();
+            var paused = !!d.paused;
+            var left = paused ? Math.max(0, start + total * 1000 - (num(d.pausedAt) || Date.now())) : Math.max(0, start + total * 1000 - Date.now());
             var pct = Math.min(100, Math.max(0, 100 * (1 - left / (total * 1000))));
             var secs = Math.ceil(left / 1000);
             var mm = Math.floor(secs / 60), ss = secs % 60;
             if (clock) clock.textContent = String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
             if (bar) bar.style.width = pct.toFixed(1) + '%';
             if (pctEl) pctEl.textContent = Math.floor(pct) + '%';
-            if (stage) stage.textContent = countdownStage(pct);
-            if (left <= 0) { finishCountdown(data, el); return; }
-            raf = requestAnimationFrame(tick);
+            var note = $('ppUpdNotes');
+            if (note) { if (d.notes) { note.textContent = d.notes; note.style.display = ''; } else if (note.textContent) { note.textContent = ''; note.style.display = 'none'; } }
+            if (stage) {
+                stage.textContent = paused ? 'PAUSED · WAITING FOR STAFF' : countdownStage(pct);
+                stage.style.color = paused ? '#ffd166' : '';
+            }
+            el.classList.toggle('pp-paused', paused);
+            if (!paused && left <= 0) { done = true; finishCountdown(d, el); return; }
         }
-        raf = requestAnimationFrame(tick);
-        el._ppRaf = raf;
+        /* setInterval rather than rAF: the countdown must keep ticking (and finish) even when
+           the tab is in the background, where requestAnimationFrame is throttled to a stop. */
+        var timer = setInterval(tick, 200);
+        el._ppTimer = timer;
+        tick();
     }
 
     function finishCountdown(data, el) {
+        if (el && el._ppTimer) { try { clearInterval(el._ppTimer); } catch (e) {} el._ppTimer = 0; }
         if (el) {
             var bar = $('ppUpdateBar'); if (bar) bar.style.width = '100%';
             var pctEl = $('ppUpdatePct'); if (pctEl) pctEl.textContent = '100%';
@@ -18304,9 +18531,11 @@ initAegisChat=async function(){
             S.unsubUpdate = db.collection('system').doc('serverUpdate').onSnapshot(function (snap) {
                 if (!snap.exists) return;
                 var d = snap.data() || {};
+                S.updateDoc = d;
+                renderUpdateHint();
                 if (!d.active) {
                     var existing = $('ppUpdateForce');
-                    if (existing) { try { existing.remove(); } catch (e) {} }
+                    if (existing) { if (existing._ppTimer) { try { clearInterval(existing._ppTimer); } catch (e) {} } try { existing.remove(); } catch (e) {} }
                     return;
                 }
                 var id = String(d.id || d.startAt || '');
@@ -18330,24 +18559,69 @@ initAegisChat=async function(){
     /* ================================================================
        10. COMMAND CENTER TAB
        ================================================================ */
-    function renderMgmtServerUpdate() {
+    function renderUpdateHint() {
+        var t = $('ppUpdStateText');
+        if (!t || !S.updateDoc) return;
+        var d = S.updateDoc;
+        if (!d.active) { t.textContent = 'No update running.'; return; }
+        var left = Math.max(0, msOf(d.startAt) + num(d.duration) * 1000 - (d.paused ? num(d.pausedAt) : Date.now()));
+        t.textContent = (d.paused ? 'PAUSED · ' : 'Running · ') + 'v' + (d.version || VERSION) + ' · '
+            + Math.ceil(left / 1000) + 's left · by ' + (d.startedBy || 'staff')
+            + (d.notes ? ' · “' + String(d.notes).slice(0, 60) + '”' : '');
+    }
+
+    /* The 4.8.4 host build has no static #mgmtContent page, so mount the panel into
+       whatever management surface actually exists: the Deploy Update tab when present,
+       otherwise a card injected into the admin panel. */
+    function mgmtContentNode() {
         var c = $('mgmtContent');
+        if (c) return c;
+        var tab = $('workspaceMgmt-updates');
+        if (tab) {
+            c = document.createElement('div');
+            c.id = 'mgmtContent';
+            c.style.cssText = 'padding:0 12px 12px;';
+            tab.appendChild(c);
+            return c;
+        }
+        var host = $('panel-admin') || $('panel-mgmt') || $('panel-prime');
+        if (host) {
+            c = document.createElement('div');
+            c.id = 'mgmtContent';
+            c.style.cssText = 'padding:16px;';
+            host.appendChild(c);
+            return c;
+        }
+        return null;
+    }
+
+    function renderMgmtServerUpdate() {
+        var c = mgmtContentNode();
         if (!c) return;
         c.innerHTML = '<div style="padding:12px;max-width:760px;">'
             + '<h3 style="margin:0 0 4px;">Server-Wide Update</h3>'
-            + '<p style="font-size:.8rem;color:var(--text-dim);line-height:1.6;margin:0 0 16px;">Forces every connected device to a synced countdown and progress bar, then boots Sp1der and shows the hosted update overlay. The overlay is the file <b>update-overlay.html</b> on GitHub Pages.</p>'
+            + '<p style="font-size:.8rem;color:var(--text-dim);line-height:1.6;margin:0 0 16px;">Forces every connected device to a synced countdown and progress bar, then boots Sp1der and shows the hosted update overlay. You can pause the timer, extend it, push it to finish early, attach release notes, and every action is written to a history log.</p>'
             + '<div style="background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:14px;">'
             + '<div class="pp-mfield"><label>Countdown (seconds or mm:ss)</label><input type="text" id="ppUpdSeconds" value="120" placeholder="120 or 2:00"></div>'
             + '<div class="pp-mfield"><label>Version</label><input type="text" id="ppUpdVersion" value="' + esc(VERSION) + '"></div>'
+            + '<div class="pp-mfield"><label>Release notes shown on the countdown (optional)</label><input type="text" id="ppUpdNotes" placeholder="Files, credit sync, silent quota popups" maxlength="400"></div>'
             + '<div class="pp-mfield"><label>Overlay URL (GitHub Pages)</label><input type="text" id="ppUpdUrl" value="' + esc(savedOverlayUrl()) + '"></div>'
             + '<label style="display:flex;align-items:center;gap:8px;font-size:.76rem;color:var(--text-dim);margin:6px 0 12px;"><input type="checkbox" id="ppUpdBoots" checked> Boot Sp1der after the countdown (hard reload, then show the overlay)</label>'
             + '<div class="pp-mrow"><button class="pp-mbtn primary" type="button" id="ppUpdStart">Start server update</button>'
             + '<button class="pp-mbtn danger" type="button" id="ppUpdStop">Stop update</button>'
             + '<button class="pp-mbtn" type="button" id="ppUpdPreview">Preview overlay</button>'
             + '<button class="pp-mbtn" type="button" id="ppUpdState">Refresh state</button></div>'
+            + '<div class="pp-mrow" style="margin-top:8px"><button class="pp-mbtn" type="button" id="ppUpdPause">Pause</button>'
+            + '<button class="pp-mbtn" type="button" id="ppUpdResume">Resume</button>'
+            + '<button class="pp-mbtn" type="button" id="ppUpdExtend">+60s</button>'
+            + '<button class="pp-mbtn" type="button" id="ppUpdCut">-30s</button>'
+            + '<button class="pp-mbtn gold" type="button" id="ppUpdNow">Push now</button>'
+            + '<button class="pp-mbtn" type="button" id="ppUpdHist">History</button></div>'
             + '<div class="pp-mnote" id="ppUpdStateText">No update running.</div>'
-            + '<div class="pp-mnote">Chat command: <code>/serverupdate 120 5.2.1</code> · stop with <code>/serverupdate stop</code></div>'
+            + '<div class="pp-mnote">Chat commands: <code>/serverupdate 120 5.2.2 &gt; notes</code> · <code>pause</code> · <code>resume</code> · <code>add 60</code> · <code>cut 30</code> · <code>now</code> · <code>history</code> · <code>stop</code></div>'
             + '</div>'
+            + '<h4 style="font-size:.8rem;margin:0 0 6px;">Recent update history</h4>'
+            + '<div id="ppUpdHistList" style="font-size:.75rem;color:var(--text-faint);margin-bottom:18px;">Loading...</div>'
             + '<h4 style="font-size:.8rem;margin:0 0 6px;">Credit orders</h4>'
             + '<div id="ppOrders" style="font-size:.76rem;color:var(--text-faint);">Loading...</div>'
             + '</div>';
@@ -18359,16 +18633,24 @@ initAegisChat=async function(){
             try { localStorage.setItem('sp1der_overlay_url', url); } catch (e) {}
             if (!secs) { toast('Enter a countdown in seconds.'); return; }
             if (!confirm('Force EVERY device to a ' + secs + 's countdown, then boot Sp1der and show ' + ver + '?')) return;
-            var ok = await startServerUpdate(secs, ver, url, $('ppUpdBoots').checked);
+            var notes = ($('ppUpdNotes') && $('ppUpdNotes').value.trim()) || '';
+            var ok = await startServerUpdate(secs, ver, url, $('ppUpdBoots').checked, notes);
             if (ok) $('ppUpdStateText').textContent = 'Update running · ' + secs + 's · v' + ver;
-            refreshMgmtState();
+            refreshMgmtState(); loadUpdateHistory();
         };
-        $('ppUpdStop').onclick = async function () { await stopServerUpdate(); refreshMgmtState(); };
+        $('ppUpdStop').onclick = async function () { await stopServerUpdate(); refreshMgmtState(); loadUpdateHistory(); };
+        $('ppUpdPause').onclick = async function () { await pauseServerUpdate(); refreshMgmtState(); loadUpdateHistory(); };
+        $('ppUpdResume').onclick = async function () { await resumeServerUpdate(); refreshMgmtState(); loadUpdateHistory(); };
+        $('ppUpdExtend').onclick = async function () { await extendServerUpdate(60); refreshMgmtState(); loadUpdateHistory(); };
+        $('ppUpdCut').onclick = async function () { await extendServerUpdate(-30); refreshMgmtState(); loadUpdateHistory(); };
+        $('ppUpdNow').onclick = async function () { await finishServerUpdateNow(); refreshMgmtState(); loadUpdateHistory(); };
+        $('ppUpdHist').onclick = function () { showUpdateHistory(); };
         $('ppUpdPreview').onclick = function () {
             openUpdateOverlay({ version: $('ppUpdVersion').value.trim() || VERSION, overlayUrl: $('ppUpdUrl').value.trim() || OVERLAY_FALLBACK }, { preview: true });
         };
-        $('ppUpdState').onclick = refreshMgmtState;
+        $('ppUpdState').onclick = function () { refreshMgmtState(); loadUpdateHistory(); };
         refreshMgmtState();
+        loadUpdateHistory();
         loadOrders();
     }
 
@@ -18380,10 +18662,35 @@ initAegisChat=async function(){
         try {
             var snap = await db.collection('system').doc('serverUpdate').get();
             var d = snap.exists ? snap.data() : null;
+            S.updateDoc = d || {};
             if (!d || !d.active) { t.textContent = 'No update running.'; return; }
-            var left = Math.max(0, msOf(d.startAt) + num(d.duration) * 1000 - Date.now());
-            t.textContent = 'Running · v' + (d.version || VERSION) + ' · ' + Math.ceil(left / 1000) + 's left · by ' + (d.startedBy || 'staff');
+            var left = Math.max(0, msOf(d.startAt) + num(d.duration) * 1000 - (d.paused ? num(d.pausedAt) : Date.now()));
+            t.textContent = (d.paused ? 'PAUSED · ' : 'Running · ') + 'v' + (d.version || VERSION) + ' · '
+                + Math.ceil(left / 1000) + 's left · by ' + (d.startedBy || 'staff')
+                + (d.notes ? ' · “' + String(d.notes).slice(0, 80) + '”' : '');
         } catch (e) { t.textContent = 'Could not read update state.'; }
+    }
+
+    async function loadUpdateHistory() {
+        var box = $('ppUpdHistList');
+        if (!box) return;
+        var col = updateLogRef();
+        if (!col) { box.textContent = 'Unavailable.'; return; }
+        try {
+            var snap = await col.orderBy('atMs', 'desc').limit(8).get();
+            if (!snap.docs.length) { box.textContent = 'No updates pushed yet.'; return; }
+            box.innerHTML = snap.docs.map(function (d) {
+                var r = d.data() || {};
+                var tone = r.kind === 'start' ? '#00ff88' : (r.kind === 'stop' || r.kind === 'pause') ? '#ff8fc4' : 'var(--pp-gold)';
+                return '<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">'
+                    + '<b style="color:' + tone + ';min-width:86px">' + esc(String(r.kind || 'event').toUpperCase()) + '</b>'
+                    + '<span>v' + esc(r.version || '?') + '</span>'
+                    + '<span style="opacity:.7">' + esc(r.atMs ? timeOf(r.atMs) : '') + '</span>'
+                    + '<span style="opacity:.7">' + esc(r.by || 'staff') + '</span>'
+                    + (r.notes ? '<span style="opacity:.85;flex:1 1 100%">' + esc(String(r.notes).slice(0, 120)) + '</span>' : '')
+                    + '</div>';
+            }).join('');
+        } catch (e) { box.textContent = 'Could not read history (' + (e && (e.code || e.message) || e) + ').'; }
     }
 
     async function loadOrders() {
@@ -18528,6 +18835,7 @@ initAegisChat=async function(){
 
         initUpdateListener();
         checkPendingOverlay();
+        injectChangelog();
 
         // Image attachments open in a lightbox wherever they are rendered.
         document.addEventListener('click', function (e) {
@@ -18587,10 +18895,66 @@ initAegisChat=async function(){
             dismissCharge: dismissCharge,
             showCharge: showChargeModal,
             respondCharge: respondCharge,
+            balance: function () { return { credits: num(S.credits), tier: S.tier || 'free', at: Date.now() }; },
+            update: {
+                start: startServerUpdate,
+                stop: stopServerUpdate,
+                pause: pauseServerUpdate,
+                resume: resumeServerUpdate,
+                extend: extendServerUpdate,
+                now: finishServerUpdateNow,
+                history: showUpdateHistory,
+                state: function () { return S.updateDoc || null; },
+                preview: function (data) {
+                    var d = Object.assign({ id: 'preview' + Date.now(), version: VERSION, startedBy: 'preview', boots: false }, data || {});
+                    S.updateDoc = d;
+                    var old = $('ppUpdateForce'); if (old) { try { old.remove(); } catch (e) {} }
+                    showCountdown(d);
+                    return d;
+                },
+                closePreview: function () { var el = $('ppUpdateForce'); if (el) { if (el._ppTimer) { try { clearInterval(el._ppTimer); } catch (e) {} } try { el.remove(); } catch (e) {} } }
+            },
             earlyAccess: { render: renderEarlyAccess, join: eaSetEnrolled, toggle: eaToggle },
             forcePrime: function (on) { S.primeReason = on ? 'manual' : ''; S.role = on ? 'aegis-prime' : ''; applyPrimeMode(!!on); return primeDiagnose(); }
         };
 
+        sp1derExternalApi();
+    }
+
+    function injectChangelog() {
+        var entry = {
+            version: '5.2.2',
+            date: new Date().toISOString().slice(0, 10),
+            title: 'Files, synced credits and a calmer quota popup',
+            changes: [
+                'Files:',
+                'Users can attach up to 6 images or documents to Aegis Prime and the classic Aegis chat, by paperclip, paste or drag-and-drop.',
+                'Images are downscaled to 1500px and re-encoded; large documents go to Firebase Storage when it is available.',
+                'Aegis can post files back to you — inline previews with a lightbox, or a download chip for documents, in every chat.',
+                'Credits:',
+                'Charge requests now record when you saw the popup, and closing it counts as a dismissal instead of silence.',
+                'Approve and decline happen in one transaction, so a double tap cannot charge twice.',
+                'Every decision is posted back into the thread, so Aegis always knows what you chose and what your balance is afterwards.',
+                'Your balance is attached to each message you send, so Aegis can see it without guessing.',
+                'Updates:',
+                'Release notes can be attached to a server-wide update and appear on the countdown screen.',
+                'Updates can be paused, resumed, extended or pushed to finish early, and every action is logged in a history list.',
+                'Limits:',
+                'The server write and read limit popups have a “Don\'t show again today” button, and a setting to turn them back on.',
+                'The AI now sees the current balance on messages, charge requests and charge decisions.'
+            ]
+        };
+        try {
+            var arr = null;
+            try { arr = (typeof CHANGELOG !== 'undefined') ? CHANGELOG : null; } catch (e) { arr = null; }
+            if (!arr || !arr.unshift) return;
+            if (arr.some(function (x) { return String(x && x.version) === entry.version; })) return;
+            arr.unshift(entry);
+            try { if (typeof window.renderChangelog === 'function') window.renderChangelog(); } catch (e) {}
+        } catch (e) {}
+    }
+
+    function sp1derExternalApi() {
         // Shared file preparation for other chats (the classic Aegis panel uses this).
         window.SP1DER_FILES = {
             prepare: prepareFile,
