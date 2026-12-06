@@ -2990,6 +2990,8 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                             .clip-chat-form input{flex:1;min-width:0;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);padding:8px;font-size:0.8rem;font-family:inherit;}
                             .ev-badge{display:inline-block;font-size:0.62rem;font-weight:800;letter-spacing:0.5px;padding:2px 8px;border-radius:4px;border:1px solid #b8892b;background:rgba(245,184,61,0.14);color:#f5b83d;}
                             .ev-badge.live{border-style:dashed;opacity:0.85;}
+                            .ev-chat-tag{background:rgba(245,184,61,0.14)!important;color:#f5b83d!important;border:1px solid #b8892b!important;}
+                            .ev-chat-tag.live{border-style:dashed!important;opacity:0.85;}
                             @media (max-width:760px){.clip-chat-card{flex-direction:column;overflow-y:auto;}.clip-chat-side{max-width:none;min-width:0;}.clip-chat-media img{max-height:40vh;}}
                         </style>
                         <div class="clips-bar">
@@ -6608,11 +6610,9 @@ Furball found a sunbeam and is not moving for anyone.`;
             const v = p && p.activeHours;
             return typeof v === 'string' ? v.trim().slice(0, 80) : '';
         }
-        function saveActiveHoursSetting() {
-            const el = document.getElementById('prefActiveHours');
-            if (!el) return;
-            if (!currentUser || !userProfile) { toast('Sign in to set your active hours.'); return; }
-            const ah = el.value.trim().slice(0, 80);
+        function saveActiveHoursValue(value) {
+            if (!currentUser || !userProfile) { toast('Sign in to set your active hours.'); return false; }
+            const ah = String(value || '').trim().slice(0, 80);
             settings.activeHours = ah;
             try { localStorage.setItem('aa_settings_v3', JSON.stringify(settings)); } catch (e) {}
             userProfile = Object.assign({}, userProfile, { activeHours: ah });
@@ -6620,6 +6620,23 @@ Furball found a sunbeam and is not moving for anyone.`;
             channelProfilesCache[currentUser.uid] = Object.assign({}, channelProfilesCache[currentUser.uid] || {}, { activeHours: ah });
             try { persistUserDataToCloud({ activeHours: ah }); } catch (e) {}
             toast(ah ? 'Active hours saved' : 'Active hours cleared');
+            return true;
+        }
+        function saveActiveHoursSetting() {
+            const el = document.getElementById('prefActiveHours');
+            if (el) saveActiveHoursValue(el.value);
+        }
+        function editMyActiveHours() {
+            if (!currentUser) { openAuth(); return; }
+            const v = window.prompt('Your active hours (e.g. weekdays 4-9 PM CST). Leave empty to clear:', activeHoursText(userProfile || {}));
+            if (v === null) return;
+            if (saveActiveHoursValue(v)) setTimeout(() => { try { renderStaffPage(); } catch (e) {} }, 900);
+        }
+        function staffIsMine(staff) {
+            if (!currentUser || !staff) return false;
+            if (staff.uid) return staff.uid === currentUser.uid;
+            const email = String(currentUser.email || '').trim().toLowerCase();
+            try { return STAFF_ROLE_OVERRIDES.some(o => (o.uid === currentUser.uid || (email && o.email === email)) && o.name.test(String(staff.name || ''))); } catch (e) { return false; }
         }
 
         /* ===== CLIPS (screenshots of other users) ===== */
@@ -6911,7 +6928,7 @@ Furball found a sunbeam and is not moving for anyone.`;
             toast('Notification preferences saved');
         }
 
-        /* ===== EVENT BADGES (Staff of the Month + superlatives) ===== */
+        /* ===== EVENT BADGES (Staff of the Month + superlatives) - shown as chat tags, on profiles and on staff cards ===== */
         const EVENT_BADGE_STAFF_MONTHS = ['2026-11'];
         const EVENT_BADGE_CATEGORIES = ['Most helpful', 'Funniest', 'Most creative', 'Best teammate'];
         let _evBadgeCache = null, _evBadgeAt = 0, _evBadgePromise = null;
@@ -6933,14 +6950,14 @@ Furball found a sunbeam and is not moving for anyone.`;
                 const map = {};
                 const add = (uid, b) => { (map[uid] = map[uid] || []).push(b); };
                 for (const m of EVENT_BADGE_STAFF_MONTHS) {
-                    try { (await evBallotWinners('staff_' + m)).forEach(u => add(u, { id: 'staff_' + m, icon: '\uD83C\uDFC6', label: 'Staff of the Month \u00b7 ' + evMonthLabel(m), live: false })); } catch (e) {}
+                    try { (await evBallotWinners('staff_' + m)).forEach(u => add(u, { id: 'staff_' + m, icon: '\uD83C\uDFC6', label: 'Staff of the Month \u00b7 ' + evMonthLabel(m), short: 'Staff of the Month', live: false })); } catch (e) {}
                 }
                 try {
                     const cfg = await db.collection('eventConfig').doc('superlatives').get();
                     if (cfg.exists) {
                         const c = cfg.data() || {}, live = !(c.endsAt && c.endsAt <= Date.now());
                         for (let i = 0; i < EVENT_BADGE_CATEGORIES.length; i++) {
-                            try { (await evBallotWinners('super_' + c.round + '_' + i)).forEach(u => add(u, { id: 'super_' + c.round + '_' + i, icon: '\u2B50', label: (live ? 'Leading: ' : 'Superlative: ') + EVENT_BADGE_CATEGORIES[i], live: live })); } catch (e) {}
+                            try { (await evBallotWinners('super_' + c.round + '_' + i)).forEach(u => add(u, { id: 'super_' + c.round + '_' + i, icon: '\u2B50', label: (live ? 'Leading: ' : 'Superlative: ') + EVENT_BADGE_CATEGORIES[i], short: (live ? 'Leading: ' : '') + EVENT_BADGE_CATEGORIES[i], live: live })); } catch (e) {}
                         }
                     }
                 } catch (e) {}
@@ -6956,6 +6973,18 @@ Furball found a sunbeam and is not moving for anyone.`;
             nodes.forEach(n => {
                 const list = map[n.dataset.eventBadgesUid] || [];
                 n.innerHTML = '';
+                if (n.dataset.evChat) {
+                    list.slice(0, 2).forEach(b => {
+                        const sp = document.createElement('span'); sp.className = 'role-badge ev-chat-tag' + (b.live ? ' live' : '');
+                        sp.textContent = b.icon + ' ' + b.short; sp.title = b.label + (b.live ? ' (not final until the round closes)' : '');
+                        n.appendChild(sp);
+                    });
+                    if (list.length > 2) {
+                        const more = document.createElement('span'); more.className = 'role-badge ev-chat-tag'; more.textContent = '+' + (list.length - 2);
+                        more.title = list.slice(2).map(b => b.label).join(', '); n.appendChild(more);
+                    }
+                    return;
+                }
                 list.forEach(b => {
                     const sp = document.createElement('span'); sp.className = 'ev-badge' + (b.live ? ' live' : '');
                     sp.textContent = b.icon + ' ' + b.label; sp.title = b.live ? 'Currently leading - not final until the round closes' : 'Awarded from event results';
@@ -7174,6 +7203,7 @@ Furball found a sunbeam and is not moving for anyone.`;
             }
             syncSpoofedBadge(header, msg);
             { const eventBadge = document.createElement('span'); eventBadge.className = 'role-badge title-furry'; eventBadge.dataset.eventTitleUid = msg.uid || ''; const eventTitle = CommunityEvents.temporaryTitle(msg.uid); eventBadge.textContent = eventTitle === 'survivor' ? 'Survivor' : eventTitle === 'furry' ? 'Furry' : ''; eventBadge.hidden = !eventTitle; header.appendChild(eventBadge); }
+            if (displayUid && senderRole !== 'system') { const evTags = document.createElement('span'); evTags.dataset.eventBadgesUid = displayUid; evTags.dataset.evChat = '1'; evTags.style.display = 'contents'; header.appendChild(evTags); try { fillEventBadges(header); } catch (e) {} }
             if (senderRole !== 'system' && (msg.cosmeticTitle === 'furry' || isFurballEmail(senderProfile.email) || senderProfile.cosmeticTitle === 'furry')) {
                 const furryBadge = document.createElement('span');
                 furryBadge.className = 'role-badge title-furry';
@@ -9852,7 +9882,7 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
-            {"version": "5.2.3", "date": "2026-12-05", "author": "P1xelF1n", "title": "Clips, active hours, badges and notification preferences", "changes": ["Clips:", "Added a Clips tab: signed-in users can add screenshots of other users. Only a developer or owner can delete a clip.", "Click a clip to open a mini chat with live messages next to the image.", "React to clips with \ud83d\udc4d \u2764\ufe0f \ud83d\ude02 \ud83d\ude2e \ud83d\udd25. One reaction per person; click again to remove it.", "New filters: search, user, added by me, clips of me, time range and sort order.", "Profiles and staff:", "Added an Active hours text setting to profiles. It shows in the profile popup when a user is clicked in chat and under each user on the Staff tab.", "Staff cards without a custom description now show a default description for their role.", "Badges:", "Staff of the Month (November 2026) winners and superlatives winners get badges on their profile popup, own profile and Staff tab card. Superlatives show as Leading until the round closes.", "Notifications:", "New preferences for reactions and comments on your clips, clips added of you, and new badges.", "Events:", "Removed the superlatives ballots and the Infection event section. Superlatives now show results only. The /infect chat command is unchanged.", "Removed the duplicate unlabeled Early Access sidebar button.", "Not tested in a live browser or against Firebase. Firestore rules must allow the clips reactions and comments subcollections, and deletes on clips only for developers and owners."]},
+            {"version": "5.2.3", "date": "2026-12-05", "author": "P1xelF1n", "title": "Clips, active hours, badges and notification preferences", "changes": ["Clips:", "Added a Clips tab: signed-in users can add screenshots of other users. Only a developer or owner can delete a clip.", "Click a clip to open a mini chat with live messages next to the image.", "React to clips with \ud83d\udc4d \u2764\ufe0f \ud83d\ude02 \ud83d\ude2e \ud83d\udd25. One reaction per person; click again to remove it.", "New filters: search, user, added by me, clips of me, time range and sort order.", "Profiles and staff:", "Added an Active hours text setting to profiles. It shows in the profile popup when a user is clicked in chat and under each user on the Staff tab.", "Staff cards without a custom description now show a default description for their role.", "Staff can edit their own description and active hours from their Staff tab card.", "Badges:", "Staff of the Month (November 2026) winners and superlatives winners get badges. They show as chat tags next to the name, in the profile popup, in your own profile and on the Staff tab card. Superlatives show as Leading until the round closes.", "Notifications:", "New preferences for reactions and comments on your clips, clips added of you, and new badges.", "Events:", "Removed the superlatives ballots and the Infection event section. Superlatives now show results only. The /infect chat command is unchanged.", "Removed the duplicate unlabeled Early Access sidebar button.", "Not tested in a live browser or against Firebase. Firestore rules must allow the clips reactions and comments subcollections, and deletes on clips only for developers and owners."]},
             {"version": "4.8.4", "date": "2026-11-17", "author": "Project Sp1der", "title": "Account review visible on the admin landing page", "changes": ["Moved Account quality review to the sidebar admin page, directly below the statistics and above all role tabs. No Admin role-tab selection is needed.", "The review card, Run review, Clear review, and scan results stay together on the admin landing page.", "Admin-level permissions still control visibility and scanning. The card hides and session results clear when access is lost or the signed-in account changes.", "Preserved the three Aegis server configurations, slow-mode removal, session-only review history, and the earlier Updates entries.", "Live Firebase authentication, security rules, indexing, and separate GitHub bot configuration remain required. This HTML update does not deploy changes to the hosted site.", "Build version updated to 4.8.4. Inline JavaScript syntax and static card placement checked; live browser and Firebase behavior not tested."]},
             {"version": "4.8.3", "date": "2026-11-17", "author": "Project Sp1der", "title": "Aegis servers, slow-mode removal, and admin account review", "changes": ["Account quality review is now in Staff Workspace > Admin, with Run review, Clear review, and results contained in the admin panel; no review shortcut appears in Aegis chat.", "Admin-level access is checked before scans and before results render. Results are cleared after identity or access changes. Database rules must separately enforce staff-only access.", "Review up to 500 main account profiles for missing or malformed email fields, missing display names, UID mismatches, and profile-reported anonymous or unverified state. Flags are review hints, not proof of fake accounts; no automatic penalties.", "First and latest observation timestamps are kept only for this page session. Persistent Auth-account reconciliation and mailbox verification are not implemented.", "Added Aegis Server 1, Server 2, and Server 3 using aegis-database1, aegis-database2, and aegis-database3, with remembered server selection.", "Aegis message subscriptions and sends now use the selected dedicated project. Switching cleans up the previous listener, guards stale rendering, and clears reply state. Latest 100 messages are requested in timestamp order.", "Added visible connection/authentication errors and an in-flight send guard. Existing membership and moderation checks remain.", "Removed Sigma chat slow-mode enforcement; its legacy slowmode command reports removal. Bans, mutes, security locks, and special-effect cooldowns remain.", "Server setup still required: trusted cross-project custom-token bridge, target-project Firestore security rules and any required index. Chat fails closed until authentication is configured.", "The separate aegis-ai GitHub bot has not been modified or deployed. Live Firebase setup, bot integration, browser testing, and legacy message-action testing are still required.", "Added this complete change record to Updates and aligned this build version to 4.8.3. JavaScript syntax checks are performed on the generated file; live behavior is not yet verified."]},
             { version: '4.8.2', date: '2026-11-11', author: 'fish01-jpg', title: 'Video call card fixed — it now actually opens', changes: ["Fixed - clicking the Video Call card opened an empty viewer:", "The card pointed the frame straight at the raw GitHub copy of the page, but raw.githubusercontent.com serves files as plain text with a deny rule for frames, so nothing rendered (the same trap the tier page hit in 4.7.9)", "The card now fetches the video call page and renders it inside the viewer the same way the tier page and the arcade load their pages - no empty frame, and the fallback mirrors are still tried if the first fetch fails", "Your name is passed to the call page the same way as before", "Closing the viewer now also ends an active call instead of leaving it running invisibly"] },
@@ -11470,8 +11500,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             await sp1derDb.runTransaction(async transaction=>{
                 const snapshot=await transaction.get(ref);if(!same())throw new Error('Sign-in changed. Save cancelled.');
                 const list=(snapshot.exists && snapshot.data().staffList)||[];const index=list.findIndex(x=>x.id===staffId);
-                if(index<0 || list[index].uid!==uid)throw new Error('You may edit only your own linked staff record.');
-                list[index]={...list[index],...patch};
+                if(index<0 || (list[index].uid!==uid && !staffIsMine(list[index])))throw new Error('You may edit only your own linked staff record.');
+                list[index]={...list[index],...patch,uid:uid};
                 if(patch.status!==undefined)list[index].statusText={online:'Online',away:'Away',break:'On Break',left:'Left',offline:'Offline'}[patch.status];
                 if(!same())throw new Error('Sign-in changed. Save cancelled.');transaction.set(ref,{staffList:list},{merge:true});
             });
@@ -13075,13 +13105,13 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
                 else if (status === 'left') statusClass = 'left';
                 else if (status === 'break') statusClass = 'break';
                 const avatarHtml = staff.photo ? '<img src="' + escapeHtml(staff.photo) + '">' : (staff.name || '?')[0].toUpperCase();
-                const isMe = currentUser && staff.uid && staff.uid === currentUser.uid;
+                const isMe = staffIsMine(staff);
                 let actionsHtml = '';
                 if (currentUser && staff.uid && staff.uid !== currentUser.uid) {
                     actionsHtml += '<button class="composer-btn" onclick="messageStaff(\'' + escapeHtml(staff.uid || '') + '\', \'' + escapeHtml(staff.name || '') + '\')">Message</button>';
                 }
                 if (isMe) {
-                    actionsHtml += '<button class="composer-btn" onclick="editStaffDesc(\'' + escapeHtml(staff.id) + '\')">Edit My Desc</button>';
+                    actionsHtml += '<button class="composer-btn" onclick="editStaffDesc(\'' + escapeHtml(staff.id) + '\')">Edit My Desc</button><button class="composer-btn" onclick="editMyActiveHours()">Edit Hours</button>';
                     actionsHtml += '<select class="composer-btn" onchange="setStaffStatus(\'' + escapeHtml(staff.id) + '\', this.value)" style="padding:6px 10px;font-size:0.72rem;"><option value="online">Online</option><option value="away">Away</option><option value="break">On Break</option><option value="left">Left</option><option value="offline">Offline</option></select>';
                 }
                 card.innerHTML = '<div class="staff-card-header"><div class="staff-avatar" style="background:' + escapeHtml(staff.avatarColor || '#a020f0') + '">' + avatarHtml + '</div><div class="staff-info"><div class="staff-name">' + escapeHtml(staff.name || 'Staff') + '</div><div class="staff-role">' + escapeHtml(roleLabel(staff.role || 'Staff')) + '</div><div class="staff-active-hours" style="font-size:0.68rem;color:var(--text-dim);margin-top:2px;overflow-wrap:anywhere;">\u23F0 Active hours: ' + escapeHtml(activeHoursText(staff) || 'Not set') + '</div><div class="staff-ev-badges" data-event-badges-uid="' + escapeHtml(staff.uid || '') + '" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;"></div></div><span class="staff-status ' + statusClass + '">' + escapeHtml(statusText) + '</span></div><div class="staff-body"><div class="staff-desc" id="staffDesc-' + escapeHtml(staff.id) + '"' + (staff.description ? '' : ' data-default="1"') + '>' + escapeHtml(staff.description || staffRoleDefaultDescription(staff.role)) + '</div><div class="staff-actions">' + actionsHtml + '</div></div>';
@@ -13113,7 +13143,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
         function editStaffDesc(staffId) {
             if(!currentUser || !isStaffUser())return;
             const uid=currentUser.uid,generation=_authGeneration,el=$('staffDesc-'+staffId);if(!el)return;if(el.dataset.default){el.textContent='';delete el.dataset.default;}
-            const record=staffData.find(x=>x.id===staffId);if(!record || record.uid!==uid){toast('You may edit only your own staff description.');return;}
+            const record=staffData.find(x=>x.id===staffId);if(!record || !staffIsMine(record)){toast('You may edit only your own staff description.');return;}
             el.contentEditable=true;el.classList.add('editing');el.focus();const actions=el.parentElement.querySelector('.staff-actions');
             if(!actions || actions.querySelector('.save-desc-btn'))return;
             const button=document.createElement('button');button.className='composer-btn primary save-desc-btn';button.textContent='Save';
