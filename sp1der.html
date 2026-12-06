@@ -2954,23 +2954,57 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                 <div class="panel" id="panel-clips">
                     <div class="panel-scroll">
                         <style>
-                            .clips-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;}
+                            .clips-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px;}
                             .clips-bar h2{margin:0;font-size:1.2rem;}
                             .clips-sub{font-size:0.78rem;color:var(--text-dim);margin-top:2px;}
+                            .clip-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;}
+                            .clip-filters input,.clip-filters select{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);padding:6px 10px;font-size:0.78rem;font-family:inherit;min-width:0;}
+                            .clip-filters input{flex:1;min-width:140px;}
+                            .clip-count{font-size:0.72rem;color:var(--text-dim);margin-bottom:10px;}
                             .clips-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;}
-                            .clip-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;display:flex;flex-direction:column;}
-                            .clip-card img{width:100%;aspect-ratio:16/10;object-fit:cover;cursor:zoom-in;background:#000;display:block;}
+                            .clip-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;display:flex;flex-direction:column;transition:var(--transition);}
+                            .clip-card:hover{border-color:var(--primary);}
+                            .clip-card img{width:100%;aspect-ratio:16/10;object-fit:cover;cursor:pointer;background:#000;display:block;}
                             .clip-meta{padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:0.78rem;}
-                            .clip-title{font-weight:700;overflow-wrap:anywhere;}
+                            .clip-title{font-weight:700;overflow-wrap:anywhere;cursor:pointer;}
                             .clip-cap{color:var(--text);overflow-wrap:anywhere;white-space:pre-wrap;}
                             .clip-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--text-faint);font-size:0.68rem;margin-top:4px;}
-                            .clip-viewer{position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;cursor:zoom-out;}
-                            .clip-viewer img{max-width:100%;max-height:100%;border-radius:8px;}
+                            .clip-chat-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;}
+                            .clip-chat-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);width:min(1000px,100%);max-height:100%;display:flex;overflow:hidden;box-shadow:var(--shadow);}
+                            .clip-chat-media{flex:1.4;min-width:0;background:#000;display:flex;align-items:center;justify-content:center;}
+                            .clip-chat-media img{max-width:100%;max-height:88vh;object-fit:contain;display:block;}
+                            .clip-chat-side{flex:1;min-width:260px;max-width:380px;display:flex;flex-direction:column;min-height:0;}
+                            .clip-chat-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:3px;font-size:0.8rem;}
+                            .clip-chat-head .t{font-weight:800;font-size:0.95rem;overflow-wrap:anywhere;}
+                            .clip-chat-head .s{color:var(--text-dim);font-size:0.7rem;}
+                            .clip-chat-head .c{overflow-wrap:anywhere;white-space:pre-wrap;}
+                            .clip-react-bar{display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--border);}
+                            .clip-react{background:var(--bg-2);border:1px solid var(--border);color:var(--text);border-radius:999px;padding:3px 10px;font-size:0.8rem;cursor:pointer;font-family:inherit;}
+                            .clip-react.mine{border-color:var(--primary);background:rgba(160,32,240,0.18);}
+                            .clip-comments{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;min-height:140px;}
+                            .clip-comment{font-size:0.78rem;overflow-wrap:anywhere;}
+                            .clip-comment b{margin-right:6px;}
+                            .clip-comment .tm{color:var(--text-faint);font-size:0.62rem;margin-left:4px;}
+                            .clip-comment button{background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:0.66rem;margin-left:6px;}
+                            .clip-chat-form{display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--border);}
+                            .clip-chat-form input{flex:1;min-width:0;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);padding:8px;font-size:0.8rem;font-family:inherit;}
+                            .ev-badge{display:inline-block;font-size:0.62rem;font-weight:800;letter-spacing:0.5px;padding:2px 8px;border-radius:4px;border:1px solid #b8892b;background:rgba(245,184,61,0.14);color:#f5b83d;}
+                            .ev-badge.live{border-style:dashed;opacity:0.85;}
+                            @media (max-width:760px){.clip-chat-card{flex-direction:column;overflow-y:auto;}.clip-chat-side{max-width:none;min-width:0;}.clip-chat-media img{max-height:40vh;}}
                         </style>
                         <div class="clips-bar">
-                            <div><h2>Clips</h2><div class="clips-sub">Screenshots of moments from other users. Only a developer or owner can delete a clip.</div></div>
+                            <div><h2>Clips</h2><div class="clips-sub">Screenshots of moments from other users. Click a clip to react and chat. Only a developer or owner can delete a clip.</div></div>
                             <div style="display:flex;gap:8px;"><button class="composer-btn" onclick="loadClips(true)">Refresh</button><button class="composer-btn primary" onclick="openClipUpload()">+ Add clip</button></div>
                         </div>
+                        <div class="clip-filters">
+                            <input type="search" id="clipFilterQ" placeholder="Search user, caption or uploader" oninput="onClipFilterChange()">
+                            <select id="clipFilterUser" onchange="onClipFilterChange()"><option value="">All users</option></select>
+                            <select id="clipFilterScope" onchange="onClipFilterChange()"><option value="all">All clips</option><option value="mine">Added by me</option><option value="ofme">Clips of me</option></select>
+                            <select id="clipFilterRange" onchange="onClipFilterChange()"><option value="all">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+                            <select id="clipFilterSort" onchange="onClipFilterChange()"><option value="new">Newest first</option><option value="old">Oldest first</option></select>
+                            <button class="composer-btn" onclick="resetClipFilters()" style="padding:5px 12px;font-size:0.74rem;">Reset</button>
+                        </div>
+                        <div class="clip-count" id="clipCount"></div>
                         <div id="clipsGrid" class="clips-grid"><div class="chat-empty" style="grid-column:1/-1;">Loading clips...</div></div>
                         <input type="file" id="clipFileInput" accept="image/*" style="display:none;" onchange="handleClipFile(event)">
                     </div>
@@ -3168,6 +3202,9 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                 <div class="setting-row"><span>Message notifications</span><label class="switch"><input type="checkbox" id="prefNotifMaster"><span class="slider"></span></label></div>
                 <div class="setting-row"><span>Global chat notifications</span><label class="switch"><input type="checkbox" id="prefNotifGlobal"><span class="slider"></span></label></div>
                 <div class="setting-row"><span>DM and group notifications</span><label class="switch"><input type="checkbox" id="prefNotifDMs"><span class="slider"></span></label></div>
+                <div class="setting-row"><span>Reactions &amp; comments on my clips</span><label class="switch"><input type="checkbox" id="prefNotifClips" onchange="saveClipNotifPrefs()"><span class="slider"></span></label></div>
+                <div class="setting-row"><span>When a clip of me is added</span><label class="switch"><input type="checkbox" id="prefNotifClipsOfMe" onchange="saveClipNotifPrefs()"><span class="slider"></span></label></div>
+                <div class="setting-row"><span>New badges</span><label class="switch"><input type="checkbox" id="prefNotifBadges" onchange="saveClipNotifPrefs()"><span class="slider"></span></label></div>
                 <div class="setting-row"><span>Sound</span>
                     <select id="prefNotifSound"><option value="chime">Chime</option><option value="beep">Beep</option><option value="off">Off</option></select>
                 </div>
@@ -5601,7 +5638,7 @@ Furball found a sunbeam and is not moving for anyone.`;
         function setAegisStatus(status, text) { const dot = $('aegisStatusDot'); dot.className = 'status-dot ' + status; $('aegisStatusText').textContent = 'Aegis AI: ' + text; }
 
         /* ===== 7. THEME & PREFERENCES ===== */
-        const DEFAULT_SETTINGS = { darkMode:true, theme:'blue', showAnimations:false, primaryColor:'#3b82c4', accentColor:'#78b4e3', showAnimBackground:true, notifMaster:true, notifGlobal:true, notifDMs:true, notifSound:'chime', notifEveryone:false, showFullscreenBtn:true, directFullscreen:false, defaultAppTarget:'prompt', inspectCode:false, profileBg:'#0f0823', profileBorder:'#a020f0', profileBio:'', usernameColor:'#f2ecff', usernameGlow:'primary', usernameStyle:'normal' };
+        const DEFAULT_SETTINGS = { darkMode:true, theme:'blue', showAnimations:false, primaryColor:'#3b82c4', accentColor:'#78b4e3', showAnimBackground:true, notifMaster:true, notifGlobal:true, notifDMs:true, notifSound:'chime', notifEveryone:false, notifClips:true, notifClipsOfMe:true, notifBadges:true, showFullscreenBtn:true, directFullscreen:false, defaultAppTarget:'prompt', inspectCode:false, profileBg:'#0f0823', profileBorder:'#a020f0', profileBio:'', usernameColor:'#f2ecff', usernameGlow:'primary', usernameStyle:'normal' };
         /* Every theme defines the full CSS-variable set so switching never leaves stale colours behind. */
         const THEME_PRESETS = {
             arcane:     { primary:'#a020f0', accent:'#ffd700', bg0:'#020108', bg1:'#0f0823', bg2:'#170c33', bg3:'#231449', hover:'#2f1a5e', text:'#f2ecff', dim:'#b7a9d9', faint:'#7d6fa3', border:'rgba(160,32,240,0.28)', borderActive:'rgba(160,32,240,0.65)', inputText:'#00ffcc', chatSide:'#1e1f22', chatMain:'rgba(43,45,49,0.88)', chatHover:'#35373c', chatDim:'#949ba4', inputBg:'rgba(0,0,0,0.5)', danger:'#ff0055', success:'#28e0a0', stars:true },
@@ -5806,6 +5843,9 @@ Furball found a sunbeam and is not moving for anyone.`;
             if ($('prefNotifMaster')) $('prefNotifMaster').checked = !!settings.notifMaster;
             if ($('prefNotifGlobal')) $('prefNotifGlobal').checked = !!settings.notifGlobal;
             if ($('prefNotifDMs')) $('prefNotifDMs').checked = !!settings.notifDMs;
+            if ($('prefNotifClips')) $('prefNotifClips').checked = settings.notifClips !== false;
+            if ($('prefNotifClipsOfMe')) $('prefNotifClipsOfMe').checked = settings.notifClipsOfMe !== false;
+            if ($('prefNotifBadges')) $('prefNotifBadges').checked = settings.notifBadges !== false;
             if ($('prefNotifSound')) $('prefNotifSound').value = settings.notifSound || 'chime';
             if ($('prefShowFullscreen')) $('prefShowFullscreen').checked = !!settings.showFullscreenBtn;
             if ($('prefDirectFullscreen')) $('prefDirectFullscreen').checked = !!settings.directFullscreen;
@@ -6104,6 +6144,7 @@ Furball found a sunbeam and is not moving for anyone.`;
                 metaChips += '<span style="display:inline-block;font-size:0.62rem;font-weight:800;letter-spacing:1px;padding:2px 8px;border-radius:4px;background:' + (myTier === 'ultra' ? '#f5b83d' : myTier === 'pro' ? 'var(--primary)' : 'var(--bg-2)') + ';color:' + (myTier === 'ultra' ? '#1a1206' : myTier === 'pro' ? '#fff' : 'var(--text-dim)') + ';border:1px solid var(--border);">' + tierCfg.label.toUpperCase() + ' TIER</span>';
                 metaChips += verified ? '<span style="display:inline-block;font-size:0.62rem;font-weight:800;letter-spacing:1px;padding:2px 8px;border-radius:4px;background:#063f2a;color:#7ef0b0;border:1px solid #1c7a52;">✓ VERIFIED</span>' : '<span style="display:inline-block;font-size:0.62rem;font-weight:800;letter-spacing:1px;padding:2px 8px;border-radius:4px;background:var(--bg-2);color:var(--text-dim);border:1px solid var(--border);">NOT VERIFIED</span>';
                 if (isFurballUser() || hasFurryTitle()) metaChips += '<span class="role-badge title-furry" style="margin:0;">Furry</span>';
+                metaChips += '<span data-event-badges-uid="' + escapeHtml(currentUser.uid) + '" style="display:contents;"></span>';
                 var pfRow = function (label, value) { return '<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--border);font-size:0.78rem;"><span style="color:var(--text-dim);">' + label + '</span><b style="text-align:right;">' + value + '</b></div>'; };
                 var msgLimit = tierCfg.dailyMessages === Infinity ? '∞' : tierCfg.dailyMessages;
                 var accountRows = pfRow('Role', roleLabel(accountRole(p)))
@@ -6582,7 +6623,9 @@ Furball found a sunbeam and is not moving for anyone.`;
         }
 
         /* ===== CLIPS (screenshots of other users) ===== */
+        const CLIP_REACTIONS = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDE2E', '\uD83D\uDD25'];
         let clipsCache = [], clipsLoading = false, clipsLoadedOnce = false;
+        let clipChatUnsubs = [], clipChatId = null;
         function canDeleteClips() {
             try { const r = getRole(); return r === 'developer' || r === 'owner'; } catch (e) { return false; }
         }
@@ -6594,6 +6637,50 @@ Furball found a sunbeam and is not moving for anyone.`;
             const dd = Math.floor(h / 24); if (dd < 30) return dd + 'd ago';
             return new Date(ms).toLocaleDateString();
         }
+        function clipMyName() {
+            return String((userProfile && (userProfile.username || userProfile.displayName)) || (currentUser && (currentUser.displayName || (currentUser.email || '').split('@')[0])) || '').trim();
+        }
+        function clipIsOfMe(c) {
+            if (!currentUser) return false;
+            const names = [clipMyName(), (userProfile && userProfile.displayName) || '', currentUser.displayName || '', (currentUser.email || '').split('@')[0]].map(x => String(x).trim().toLowerCase()).filter(Boolean);
+            return names.includes(String(c.clipOf || '').trim().toLowerCase());
+        }
+        function clipFilterState() {
+            const g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+            return { q: g('clipFilterQ').trim().toLowerCase(), user: g('clipFilterUser'), scope: g('clipFilterScope') || 'all', range: g('clipFilterRange') || 'all', sort: g('clipFilterSort') || 'new' };
+        }
+        function clipsFiltered() {
+            const f = clipFilterState();
+            const cutoff = f.range !== 'all' ? Date.now() - (+f.range) * 86400000 : 0;
+            let list = clipsCache.filter(c => c.img && /^data:image\//.test(c.img));
+            list = list.filter(c => {
+                if (f.user && String(c.clipOf || '').trim().toLowerCase() !== f.user) return false;
+                if (f.scope === 'mine' && !(currentUser && c.uploaderUid === currentUser.uid)) return false;
+                if (f.scope === 'ofme' && !clipIsOfMe(c)) return false;
+                if (cutoff && (c.createdAt || 0) < cutoff) return false;
+                if (f.q && ![c.clipOf, c.caption, c.uploaderName].some(v => String(v || '').toLowerCase().includes(f.q))) return false;
+                return true;
+            });
+            list.sort((a, b) => f.sort === 'old' ? (a.createdAt || 0) - (b.createdAt || 0) : (b.createdAt || 0) - (a.createdAt || 0));
+            return list;
+        }
+        function refreshClipUserFilter() {
+            const sel = document.getElementById('clipFilterUser'); if (!sel) return;
+            const keep = sel.value;
+            const seen = new Map();
+            clipsCache.forEach(c => { const n = String(c.clipOf || '').trim(); if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); });
+            sel.innerHTML = '<option value="">All users</option>';
+            [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1])).forEach(([k, n]) => {
+                const o = document.createElement('option'); o.value = k; o.textContent = n; sel.appendChild(o);
+            });
+            sel.value = seen.has(keep) ? keep : '';
+        }
+        function onClipFilterChange() { renderClips(); }
+        function resetClipFilters() {
+            const q = document.getElementById('clipFilterQ'); if (q) q.value = '';
+            ['clipFilterUser', 'clipFilterRange', 'clipFilterScope', 'clipFilterSort'].forEach(id => { const e = document.getElementById(id); if (e) e.selectedIndex = 0; });
+            renderClips();
+        }
         async function loadClips(force) {
             const grid = document.getElementById('clipsGrid'); if (!grid) return;
             if (clipsLoading) return;
@@ -6604,6 +6691,7 @@ Furball found a sunbeam and is not moving for anyone.`;
                 const snap = await db.collection('clips').orderBy('createdAt', 'desc').limit(80).get();
                 clipsCache = snap.docs.map(d => Object.assign({ id: d.id }, d.data() || {}));
                 clipsLoadedOnce = true;
+                refreshClipUserFilter();
                 renderClips();
             } catch (e) {
                 grid.innerHTML = '<div class="chat-empty" style="grid-column:1/-1;">Could not load clips: ' + escapeHtml(e && e.message ? e.message : 'error') + '</div>';
@@ -6611,16 +6699,20 @@ Furball found a sunbeam and is not moving for anyone.`;
         }
         function renderClips() {
             const grid = document.getElementById('clipsGrid'); if (!grid) return;
-            if (!clipsCache.length) { grid.innerHTML = '<div class="chat-empty" style="grid-column:1/-1;">No clips yet. Be the first to add one.</div>'; return; }
+            const count = document.getElementById('clipCount');
+            if (!clipsCache.length) { grid.innerHTML = '<div class="chat-empty" style="grid-column:1/-1;">No clips yet. Be the first to add one.</div>'; if (count) count.textContent = ''; return; }
+            const list = clipsFiltered();
+            if (count) count.textContent = 'Showing ' + list.length + ' of ' + clipsCache.length + ' clips';
+            if (!list.length) { grid.innerHTML = '<div class="chat-empty" style="grid-column:1/-1;">No clips match these filters.</div>'; return; }
             grid.innerHTML = '';
             const mayDelete = canDeleteClips();
-            clipsCache.forEach(c => {
-                if (!c.img || !/^data:image\//.test(c.img)) return;
+            list.forEach(c => {
                 const card = document.createElement('div'); card.className = 'clip-card';
                 const img = document.createElement('img'); img.src = c.img; img.alt = 'Clip of ' + (c.clipOf || 'a user'); img.loading = 'lazy';
-                img.onclick = () => openClipViewer(c.img);
+                img.onclick = () => openClipChat(c.id);
                 const meta = document.createElement('div'); meta.className = 'clip-meta';
                 const title = document.createElement('div'); title.className = 'clip-title'; title.textContent = c.clipOf || 'Unknown user';
+                title.onclick = () => openClipChat(c.id);
                 meta.appendChild(title);
                 if (c.caption) { const cap = document.createElement('div'); cap.className = 'clip-cap'; cap.textContent = c.caption; meta.appendChild(cap); }
                 const foot = document.createElement('div'); foot.className = 'clip-foot';
@@ -6636,12 +6728,107 @@ Furball found a sunbeam and is not moving for anyone.`;
                 card.append(img, meta); grid.appendChild(card);
             });
         }
-        function openClipViewer(src) {
-            const v = document.createElement('div'); v.className = 'clip-viewer';
-            const im = document.createElement('img'); im.src = src; v.appendChild(im);
-            v.onclick = () => v.remove();
-            document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { v.remove(); document.removeEventListener('keydown', esc); } });
-            document.body.appendChild(v);
+        function closeClipChat() {
+            clipChatUnsubs.forEach(u => { try { u(); } catch (e) {} }); clipChatUnsubs = []; clipChatId = null;
+            const m = document.getElementById('clipChatModal'); if (m) m.remove();
+            document.removeEventListener('keydown', clipChatEsc);
+        }
+        function clipChatEsc(e) { if (e.key === 'Escape') closeClipChat(); }
+        async function clipNotify(clip, kind, message) {
+            try {
+                if (!currentUser || !clip || !clip.uploaderUid || clip.uploaderUid === currentUser.uid) return;
+                await db.collection('notifications').add({ uid: clip.uploaderUid, fromUid: currentUser.uid, fromName: clipMyName() || 'Someone', message: message, kind: kind, clipId: clip.id, createdAt: sv(), read: false });
+            } catch (e) {}
+        }
+        function openClipChat(id) {
+            const clip = clipsCache.find(c => c.id === id); if (!clip) return;
+            closeClipChat(); clipChatId = id;
+            const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+            const ov = mk('div', 'clip-chat-overlay'); ov.id = 'clipChatModal';
+            ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Clip chat');
+            ov.addEventListener('mousedown', e => { if (e.target === ov) closeClipChat(); });
+            const card = mk('div', 'clip-chat-card');
+            const media = mk('div', 'clip-chat-media'); const im = document.createElement('img'); im.src = clip.img; im.alt = 'Clip of ' + (clip.clipOf || 'a user'); media.appendChild(im);
+            const side = mk('div', 'clip-chat-side');
+            const head = mk('div', 'clip-chat-head');
+            head.appendChild(mk('div', 't', clip.clipOf || 'Unknown user'));
+            head.appendChild(mk('div', 's', 'Added by ' + (clip.uploaderName || 'someone') + (clip.createdAt ? ' \u00b7 ' + clipAgo(clip.createdAt) : '')));
+            if (clip.caption) head.appendChild(mk('div', 'c', clip.caption));
+            const headBtns = mk('div'); headBtns.style.cssText = 'display:flex;gap:6px;margin-top:6px;';
+            const closeBtn = mk('button', 'composer-btn', 'Close'); closeBtn.style.cssText = 'padding:4px 12px;font-size:0.72rem;'; closeBtn.onclick = closeClipChat; headBtns.appendChild(closeBtn);
+            if (canDeleteClips()) { const d = mk('button', 'composer-btn', 'Delete clip'); d.style.cssText = 'padding:4px 12px;font-size:0.72rem;border-color:var(--danger);'; d.onclick = async () => { await deleteClip(id); if (!clipsCache.some(c => c.id === id)) closeClipChat(); }; headBtns.appendChild(d); }
+            head.appendChild(headBtns);
+            const reactBar = mk('div', 'clip-react-bar');
+            const list = mk('div', 'clip-comments'); list.appendChild(mk('div', 'clip-comment', 'Loading chat...'));
+            const form = mk('div', 'clip-chat-form');
+            const input = document.createElement('input'); input.type = 'text'; input.maxLength = 300; input.placeholder = currentUser ? 'Say something about this clip...' : 'Sign in to chat';
+            const send = mk('button', 'composer-btn primary', 'Send'); send.style.cssText = 'padding:6px 14px;';
+            form.append(input, send);
+            side.append(head, reactBar, list, form); card.append(media, side); ov.appendChild(card); document.body.appendChild(ov);
+            document.addEventListener('keydown', clipChatEsc);
+
+            const clipRef = db.collection('clips').doc(id);
+            let myReaction = null;
+            const renderReacts = docs => {
+                const counts = {}; myReaction = null;
+                docs.forEach(d => { const v = d.data() || {}; if (!v.emoji) return; counts[v.emoji] = (counts[v.emoji] || 0) + 1; if (currentUser && (v.uid === currentUser.uid || d.id === currentUser.uid)) myReaction = v.emoji; });
+                reactBar.innerHTML = '';
+                CLIP_REACTIONS.forEach(em => {
+                    const b = mk('button', 'clip-react' + (myReaction === em ? ' mine' : ''), em + (counts[em] ? ' ' + counts[em] : ''));
+                    b.title = myReaction === em ? 'Remove your reaction' : 'React';
+                    b.onclick = () => toggleReaction(em);
+                    reactBar.appendChild(b);
+                });
+            };
+            const toggleReaction = async em => {
+                if (!currentUser) { openAuth(); return; }
+                const ref = clipRef.collection('reactions').doc(currentUser.uid);
+                try {
+                    if (myReaction === em) await ref.delete();
+                    else {
+                        await ref.set({ uid: currentUser.uid, name: clipMyName(), emoji: em, createdAt: Date.now() });
+                        let first = true; try { const k = 'clip_react_' + id + '_' + currentUser.uid; first = !sessionStorage.getItem(k); sessionStorage.setItem(k, '1'); } catch (e) {}
+                        if (first) clipNotify(clip, 'clip', (clipMyName() || 'Someone') + ' reacted ' + em + ' to your clip of ' + (clip.clipOf || 'a user'));
+                    }
+                } catch (e) { toast('Could not react: ' + (e && e.message ? e.message : 'error')); }
+            };
+            clipChatUnsubs.push(clipRef.collection('reactions').onSnapshot(snap => { if (clipChatId === id) renderReacts(snap.docs); }, () => { reactBar.textContent = 'Reactions unavailable.'; }));
+            renderReacts([]);
+
+            const renderComments = docs => {
+                list.innerHTML = '';
+                if (!docs.length) { list.appendChild(mk('div', 'clip-comment', 'No messages yet. Start the chat.')); return; }
+                docs.forEach(d => {
+                    const v = d.data() || {};
+                    const row = mk('div', 'clip-comment');
+                    row.appendChild(mk('b', '', v.name || 'User'));
+                    row.appendChild(document.createTextNode(String(v.text || '')));
+                    row.appendChild(mk('span', 'tm', clipAgo(v.createdAt)));
+                    if (currentUser && (v.uid === currentUser.uid || canDeleteClips())) {
+                        const x = mk('button', '', 'delete'); x.onclick = async () => { try { await clipRef.collection('comments').doc(d.id).delete(); } catch (e) { toast('Could not delete message'); } };
+                        row.appendChild(x);
+                    }
+                    list.appendChild(row);
+                });
+                list.scrollTop = list.scrollHeight;
+            };
+            clipChatUnsubs.push(clipRef.collection('comments').orderBy('createdAt', 'asc').limit(150).onSnapshot(snap => { if (clipChatId === id) renderComments(snap.docs); }, e => { list.textContent = 'Chat unavailable: ' + (e && e.message ? e.message : 'error'); }));
+
+            let sending = false;
+            const sendMsg = async () => {
+                if (!currentUser) { openAuth(); return; }
+                const text = input.value.trim().slice(0, 300); if (!text || sending) return;
+                sending = true; send.disabled = true;
+                try {
+                    await clipRef.collection('comments').add({ uid: currentUser.uid, name: clipMyName() || 'User', text: text, createdAt: Date.now() });
+                    input.value = '';
+                    clipNotify(clip, 'clip', (clipMyName() || 'Someone') + ' commented on your clip of ' + (clip.clipOf || 'a user') + ': ' + text.slice(0, 80));
+                } catch (e) { toast('Could not send: ' + (e && e.message ? e.message : 'error')); }
+                sending = false; send.disabled = false; input.focus();
+            };
+            send.onclick = sendMsg;
+            input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendMsg(); } });
+            setTimeout(() => { try { input.focus(); } catch (e) {} }, 50);
         }
         function openClipUpload() {
             if (!currentUser) { openAuth(); return; }
@@ -6684,9 +6871,13 @@ Furball found a sunbeam and is not moving for anyone.`;
             try {
                 toast('Uploading clip...');
                 const img = await clipCompress(file);
-                const uname = (userProfile && (userProfile.username || userProfile.displayName)) || currentUser.displayName || (currentUser.email || 'user').split('@')[0];
-                await db.collection('clips').add({ img: img, clipOf: clipOf, caption: caption, uploaderUid: currentUser.uid, uploaderName: uname, createdAt: Date.now() });
+                const uname = clipMyName() || 'user';
+                const ref = await db.collection('clips').add({ img: img, clipOf: clipOf, caption: caption, uploaderUid: currentUser.uid, uploaderName: uname, createdAt: Date.now() });
                 toast('Clip added');
+                try {
+                    const target = await resolveTargetUid(clipOf);
+                    if (target && target !== currentUser.uid) await db.collection('notifications').add({ uid: target, fromUid: currentUser.uid, fromName: uname, message: uname + ' added a clip of you', kind: 'clipOfMe', clipId: ref.id, createdAt: sv(), read: false });
+                } catch (err2) {}
                 await loadClips(true);
             } catch (err) { toast('Could not add clip: ' + (err && err.message ? err.message : 'error')); }
         }
@@ -6695,9 +6886,113 @@ Furball found a sunbeam and is not moving for anyone.`;
             if (!window.confirm('Delete this clip permanently?')) return;
             try {
                 await db.collection('clips').doc(id).delete();
-                clipsCache = clipsCache.filter(c => c.id !== id); renderClips(); toast('Clip deleted');
+                clipsCache = clipsCache.filter(c => c.id !== id); refreshClipUserFilter(); renderClips(); toast('Clip deleted');
             } catch (err) { toast('Could not delete clip: ' + (err && err.message ? err.message : 'error')); }
         }
+
+        /* ===== NOTIFICATION PREFERENCES (clips + badges) ===== */
+        function notifPrefAllows(n) {
+            try {
+                if (!n || !n.kind) return true;
+                if (n.kind === 'clip') return settings.notifClips !== false;
+                if (n.kind === 'clipOfMe') return settings.notifClipsOfMe !== false;
+                if (n.kind === 'badge') return settings.notifBadges !== false;
+            } catch (e) {}
+            return true;
+        }
+        function saveClipNotifPrefs() {
+            const g = id => { const e = document.getElementById(id); return e ? e.checked : undefined; };
+            const a = g('prefNotifClips'), b = g('prefNotifClipsOfMe'), c = g('prefNotifBadges');
+            if (a !== undefined) settings.notifClips = a;
+            if (b !== undefined) settings.notifClipsOfMe = b;
+            if (c !== undefined) settings.notifBadges = c;
+            try { localStorage.setItem('aa_settings_v3', JSON.stringify(settings)); } catch (e) {}
+            try { saveSettingsCloud(); } catch (e) {}
+            toast('Notification preferences saved');
+        }
+
+        /* ===== EVENT BADGES (Staff of the Month + superlatives) ===== */
+        const EVENT_BADGE_STAFF_MONTHS = ['2026-11'];
+        const EVENT_BADGE_CATEGORIES = ['Most helpful', 'Funniest', 'Most creative', 'Best teammate'];
+        let _evBadgeCache = null, _evBadgeAt = 0, _evBadgePromise = null;
+        function evMonthLabel(m) {
+            try { return new Date(m + '-01T00:00:00Z').toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return m; }
+        }
+        async function evBallotWinners(id) {
+            const snap = await db.collection('communityBallots').doc(id).collection('votes').get();
+            const counts = {};
+            snap.forEach(d => { const c = (d.data() || {}).candidate; if (c) counts[c] = (counts[c] || 0) + 1; });
+            const max = Math.max(0, ...Object.values(counts));
+            return max ? Object.keys(counts).filter(u => counts[u] === max) : [];
+        }
+        async function computeEventBadges(force) {
+            if (!db) return {};
+            if (!force && _evBadgeCache && Date.now() - _evBadgeAt < 600000) return _evBadgeCache;
+            if (_evBadgePromise) return _evBadgePromise;
+            _evBadgePromise = (async () => {
+                const map = {};
+                const add = (uid, b) => { (map[uid] = map[uid] || []).push(b); };
+                for (const m of EVENT_BADGE_STAFF_MONTHS) {
+                    try { (await evBallotWinners('staff_' + m)).forEach(u => add(u, { id: 'staff_' + m, icon: '\uD83C\uDFC6', label: 'Staff of the Month \u00b7 ' + evMonthLabel(m), live: false })); } catch (e) {}
+                }
+                try {
+                    const cfg = await db.collection('eventConfig').doc('superlatives').get();
+                    if (cfg.exists) {
+                        const c = cfg.data() || {}, live = !(c.endsAt && c.endsAt <= Date.now());
+                        for (let i = 0; i < EVENT_BADGE_CATEGORIES.length; i++) {
+                            try { (await evBallotWinners('super_' + c.round + '_' + i)).forEach(u => add(u, { id: 'super_' + c.round + '_' + i, icon: '\u2B50', label: (live ? 'Leading: ' : 'Superlative: ') + EVENT_BADGE_CATEGORIES[i], live: live })); } catch (e) {}
+                        }
+                    }
+                } catch (e) {}
+                _evBadgeCache = map; _evBadgeAt = Date.now();
+                return map;
+            })();
+            try { return await _evBadgePromise; } finally { _evBadgePromise = null; }
+        }
+        async function fillEventBadges(root) {
+            const nodes = (root || document).querySelectorAll('[data-event-badges-uid]');
+            if (!nodes.length) return;
+            const map = await computeEventBadges();
+            nodes.forEach(n => {
+                const list = map[n.dataset.eventBadgesUid] || [];
+                n.innerHTML = '';
+                list.forEach(b => {
+                    const sp = document.createElement('span'); sp.className = 'ev-badge' + (b.live ? ' live' : '');
+                    sp.textContent = b.icon + ' ' + b.label; sp.title = b.live ? 'Currently leading - not final until the round closes' : 'Awarded from event results';
+                    n.appendChild(sp);
+                });
+            });
+        }
+        async function announceMyBadges() {
+            if (!currentUser || !userProfile) return false;
+            const map = await computeEventBadges();
+            const mine = map[currentUser.uid] || [];
+            const key = b => b.id + (b.live ? ':live' : '');
+            const seen = Array.isArray(userProfile.badgesSeen) ? userProfile.badgesSeen : [];
+            const fresh = mine.filter(b => !seen.includes(key(b)));
+            if (!fresh.length) return true;
+            const all = [...new Set(seen.concat(mine.map(key)))];
+            userProfile = Object.assign({}, userProfile, { badgesSeen: all });
+            try { persistUserDataToCloud({ badgesSeen: all }); } catch (e) {}
+            if (settings.notifBadges !== false) {
+                const msg = 'You earned: ' + fresh.map(b => b.icon + ' ' + b.label).join(', ');
+                toast(msg);
+                try { await db.collection('notifications').add({ uid: currentUser.uid, fromUid: currentUser.uid, fromName: 'Badges', message: msg, kind: 'badge', createdAt: sv(), read: false }); } catch (e) {}
+            }
+            return true;
+        }
+        (function () {
+            let announcedFor = null;
+            setInterval(() => {
+                try {
+                    if (!currentUser || !userProfile || announcedFor === currentUser.uid) return;
+                    announcedFor = currentUser.uid;
+                    announceMyBadges().catch(() => {});
+                } catch (e) {}
+            }, 5000);
+            const orig = openProfile;
+            openProfile = function () { const r = orig.apply(this, arguments); try { fillEventBadges(document.getElementById('profileModalContent')); } catch (e) {} return r; };
+        })();
         let chatProfileRequest = 0;
         async function openChatProfile(uid, message) {
             if (!uid) return;
@@ -6761,6 +7056,7 @@ Furball found a sunbeam and is not moving for anyone.`;
                     chip.textContent = 'Furry';
                     metaRow.appendChild(chip);
                 }
+                const evb = document.createElement('span'); evb.dataset.eventBadgesUid = uid; evb.style.display = 'contents'; metaRow.appendChild(evb);
                 const title = document.createElement('p'); title.textContent = p.profileTitle || '';
                 const bio = document.createElement('p'); bio.textContent = p.profileBio || 'No bio set.';
                 bio.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;';
@@ -6775,6 +7071,7 @@ Furball found a sunbeam and is not moving for anyone.`;
                 const ahVal = document.createElement('div'); ahVal.textContent = ahTxt || 'Not set'; ahVal.style.overflowWrap = 'anywhere'; if (!ahTxt) ahVal.style.color = 'var(--text-faint)';
                 ahBox.append(ahLbl, ahVal);
                 content.append(ahBox, note);
+                try { fillEventBadges(content); } catch (e) {}
                 /* v4.6.4: arcade & account stats (high scores, play time, account age, last active). */
                 const arcWrap = document.createElement('div');
                 arcWrap.innerHTML = arcadeStatsSectionHtml(p);
@@ -9369,6 +9666,7 @@ Furball found a sunbeam and is not moving for anyone.`;
                             if (bellOwner !== uid || !currentUser || currentUser.uid !== uid) return;
                             notifDocs = snap.docs
                                 .map(d => Object.assign({}, d.data(), { _id: d.id }))
+                                .filter(n => notifPrefAllows(n))
                                 .sort((a, b) => tsOf(b) - tsOf(a));
                             try { playEffectNotifs(notifDocs); } catch (e) {}
                             try { playOwnerPopups(notifDocs); } catch (e) {}
@@ -9554,7 +9852,7 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
-            {"version": "5.2.3", "date": "2026-12-05", "author": "P1xelF1n", "title": "Clips tab, active hours and events cleanup", "changes": ["Added a Clips tab: signed-in users can add screenshots of other users. Only a developer or owner can delete a clip.", "Added an Active hours text setting to profiles. It shows in the profile popup when a user is clicked in chat and under each user on the Staff tab.", "Staff cards without a custom description now show a default description for their role.", "Events: removed the superlatives ballots and the Infection event section. Superlatives now show results only. The /infect chat command is unchanged.", "Removed the duplicate unlabeled Early Access sidebar button.", "Build version updated to 5.2.3. Not tested in a live browser or against Firebase; Firestore rules must restrict clip deletes to developers and owners."]},
+            {"version": "5.2.3", "date": "2026-12-05", "author": "P1xelF1n", "title": "Clips, active hours, badges and notification preferences", "changes": ["Clips:", "Added a Clips tab: signed-in users can add screenshots of other users. Only a developer or owner can delete a clip.", "Click a clip to open a mini chat with live messages next to the image.", "React to clips with \ud83d\udc4d \u2764\ufe0f \ud83d\ude02 \ud83d\ude2e \ud83d\udd25. One reaction per person; click again to remove it.", "New filters: search, user, added by me, clips of me, time range and sort order.", "Profiles and staff:", "Added an Active hours text setting to profiles. It shows in the profile popup when a user is clicked in chat and under each user on the Staff tab.", "Staff cards without a custom description now show a default description for their role.", "Badges:", "Staff of the Month (November 2026) winners and superlatives winners get badges on their profile popup, own profile and Staff tab card. Superlatives show as Leading until the round closes.", "Notifications:", "New preferences for reactions and comments on your clips, clips added of you, and new badges.", "Events:", "Removed the superlatives ballots and the Infection event section. Superlatives now show results only. The /infect chat command is unchanged.", "Removed the duplicate unlabeled Early Access sidebar button.", "Not tested in a live browser or against Firebase. Firestore rules must allow the clips reactions and comments subcollections, and deletes on clips only for developers and owners."]},
             {"version": "4.8.4", "date": "2026-11-17", "author": "Project Sp1der", "title": "Account review visible on the admin landing page", "changes": ["Moved Account quality review to the sidebar admin page, directly below the statistics and above all role tabs. No Admin role-tab selection is needed.", "The review card, Run review, Clear review, and scan results stay together on the admin landing page.", "Admin-level permissions still control visibility and scanning. The card hides and session results clear when access is lost or the signed-in account changes.", "Preserved the three Aegis server configurations, slow-mode removal, session-only review history, and the earlier Updates entries.", "Live Firebase authentication, security rules, indexing, and separate GitHub bot configuration remain required. This HTML update does not deploy changes to the hosted site.", "Build version updated to 4.8.4. Inline JavaScript syntax and static card placement checked; live browser and Firebase behavior not tested."]},
             {"version": "4.8.3", "date": "2026-11-17", "author": "Project Sp1der", "title": "Aegis servers, slow-mode removal, and admin account review", "changes": ["Account quality review is now in Staff Workspace > Admin, with Run review, Clear review, and results contained in the admin panel; no review shortcut appears in Aegis chat.", "Admin-level access is checked before scans and before results render. Results are cleared after identity or access changes. Database rules must separately enforce staff-only access.", "Review up to 500 main account profiles for missing or malformed email fields, missing display names, UID mismatches, and profile-reported anonymous or unverified state. Flags are review hints, not proof of fake accounts; no automatic penalties.", "First and latest observation timestamps are kept only for this page session. Persistent Auth-account reconciliation and mailbox verification are not implemented.", "Added Aegis Server 1, Server 2, and Server 3 using aegis-database1, aegis-database2, and aegis-database3, with remembered server selection.", "Aegis message subscriptions and sends now use the selected dedicated project. Switching cleans up the previous listener, guards stale rendering, and clears reply state. Latest 100 messages are requested in timestamp order.", "Added visible connection/authentication errors and an in-flight send guard. Existing membership and moderation checks remain.", "Removed Sigma chat slow-mode enforcement; its legacy slowmode command reports removal. Bans, mutes, security locks, and special-effect cooldowns remain.", "Server setup still required: trusted cross-project custom-token bridge, target-project Firestore security rules and any required index. Chat fails closed until authentication is configured.", "The separate aegis-ai GitHub bot has not been modified or deployed. Live Firebase setup, bot integration, browser testing, and legacy message-action testing are still required.", "Added this complete change record to Updates and aligned this build version to 4.8.3. JavaScript syntax checks are performed on the generated file; live behavior is not yet verified."]},
             { version: '4.8.2', date: '2026-11-11', author: 'fish01-jpg', title: 'Video call card fixed — it now actually opens', changes: ["Fixed - clicking the Video Call card opened an empty viewer:", "The card pointed the frame straight at the raw GitHub copy of the page, but raw.githubusercontent.com serves files as plain text with a deny rule for frames, so nothing rendered (the same trap the tier page hit in 4.7.9)", "The card now fetches the video call page and renders it inside the viewer the same way the tier page and the arcade load their pages - no empty frame, and the fallback mirrors are still tried if the first fetch fails", "Your name is passed to the call page the same way as before", "Closing the viewer now also ends an active call instead of leaving it running invisibly"] },
@@ -12786,9 +13084,10 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
                     actionsHtml += '<button class="composer-btn" onclick="editStaffDesc(\'' + escapeHtml(staff.id) + '\')">Edit My Desc</button>';
                     actionsHtml += '<select class="composer-btn" onchange="setStaffStatus(\'' + escapeHtml(staff.id) + '\', this.value)" style="padding:6px 10px;font-size:0.72rem;"><option value="online">Online</option><option value="away">Away</option><option value="break">On Break</option><option value="left">Left</option><option value="offline">Offline</option></select>';
                 }
-                card.innerHTML = '<div class="staff-card-header"><div class="staff-avatar" style="background:' + escapeHtml(staff.avatarColor || '#a020f0') + '">' + avatarHtml + '</div><div class="staff-info"><div class="staff-name">' + escapeHtml(staff.name || 'Staff') + '</div><div class="staff-role">' + escapeHtml(roleLabel(staff.role || 'Staff')) + '</div><div class="staff-active-hours" style="font-size:0.68rem;color:var(--text-dim);margin-top:2px;overflow-wrap:anywhere;">\u23F0 Active hours: ' + escapeHtml(activeHoursText(staff) || 'Not set') + '</div></div><span class="staff-status ' + statusClass + '">' + escapeHtml(statusText) + '</span></div><div class="staff-body"><div class="staff-desc" id="staffDesc-' + escapeHtml(staff.id) + '"' + (staff.description ? '' : ' data-default="1"') + '>' + escapeHtml(staff.description || staffRoleDefaultDescription(staff.role)) + '</div><div class="staff-actions">' + actionsHtml + '</div></div>';
+                card.innerHTML = '<div class="staff-card-header"><div class="staff-avatar" style="background:' + escapeHtml(staff.avatarColor || '#a020f0') + '">' + avatarHtml + '</div><div class="staff-info"><div class="staff-name">' + escapeHtml(staff.name || 'Staff') + '</div><div class="staff-role">' + escapeHtml(roleLabel(staff.role || 'Staff')) + '</div><div class="staff-active-hours" style="font-size:0.68rem;color:var(--text-dim);margin-top:2px;overflow-wrap:anywhere;">\u23F0 Active hours: ' + escapeHtml(activeHoursText(staff) || 'Not set') + '</div><div class="staff-ev-badges" data-event-badges-uid="' + escapeHtml(staff.uid || '') + '" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;"></div></div><span class="staff-status ' + statusClass + '">' + escapeHtml(statusText) + '</span></div><div class="staff-body"><div class="staff-desc" id="staffDesc-' + escapeHtml(staff.id) + '"' + (staff.description ? '' : ' data-default="1"') + '>' + escapeHtml(staff.description || staffRoleDefaultDescription(staff.role)) + '</div><div class="staff-actions">' + actionsHtml + '</div></div>';
                 grid.appendChild(card);
             });
+            try { fillEventBadges(grid); } catch (e) {}
         }
 
         async function messageStaff(uid, name) {
