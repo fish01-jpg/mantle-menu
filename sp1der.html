@@ -2,7 +2,7 @@
 <html lang="en"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Project Sp1der — 5.3.0 + Aegis Prime 5.2.2</title>
+    <title>Project Sp1der — 5.3.1 + Aegis Prime 5.2.2</title>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
@@ -2587,7 +2587,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                 <div class="topbar-spacer"></div>
                 <button class="topbar-btn" id="updateProgressBtn" onclick="openUpdateModal()" style="display:none" title="View latest update notes" aria-label="View latest update notes">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"></path></svg>
-                    <span id="updateProgressText">v5.3.0</span>
+                    <span id="updateProgressText">v5.3.1</span>
                 </button>
                 <button class="topbar-btn" id="notifBellBtn" onclick="Sp1derIndicators.toggleBell()" title="Notifications" aria-label="Notifications" aria-haspopup="true">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 7.36 6 9.92 6 13v5l-2 2v1h16v-1l-2-2z"></path></svg>
@@ -3468,7 +3468,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
     <!-- UPDATE PROGRESS MODAL -->
     <div class="modal-overlay" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
         <div class="modal-card">
-            <h2 id="updateModalTitle" style="text-align:center;">Version 5.3.0 Update Notes</h2>
+            <h2 id="updateModalTitle" style="text-align:center;">Version 5.3.1 Update Notes</h2>
             <div class="update-status-text" id="updateStatusText">Checking for updates...</div>
             <div class="update-progress-bar"><div class="update-progress-fill" id="updateProgressFill"></div></div>
             <div id="updateDetails" style="font-size:0.78rem;color:var(--text-dim);line-height:1.6;margin-top:12px;"></div>
@@ -3730,7 +3730,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.3.0';
+        const APP_VERSION = '5.3.1';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -9882,7 +9882,8 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
-            {"version": "5.3.0", "date": "2026-12-07", "author": "Perplexity", "title": "Boot AI panel and the synced boot sequence", "changes": ["Boot AI:", "New Boot AI panel, shown only to the AI account (sp1der-prime@sp1der.com). A floating Boot AI button keeps it one click away from any page, and the AI account now lands on it after signing in instead of the messages panel.", "Scene one takes every screen: every page parks on one hold screen with an editable headline and reason. The AI's own page stays usable.", "Scene two runs the boot for a length the AI picks (20 to 900 seconds), with pause, +30s and end now.", "Users watch a canvas brain map fill at that speed, with a HUD, a scrollback log and a progress rail.", "The AI can add nodes and links to the map by form or by pasting JavaScript, so the map shows what it has learned.", "Around the 60% mark the camera pushes into each user's own folder, which opens with the facts Aegis holds about them plus a note in the AI's own words.", "At 100% the overlay hides itself and every page goes back to normal. Progress lives in system/bootAI, so a reload resumes at the right frame.", "Not tested against live Firebase sign-in; the panel gate keys off the account email."]},
+            {"version": "5.3.1", "date": "2026-12-07", "author": "Perplexity", "title": "Scene two now actually starts", "changes": ["Boot AI:", "Fixed: Start boot did nothing because the shared document rejected the write. Firestore refuses arrays inside arrays, and the map links are stored as [from, to] pairs, so every payload is now folded on the way out and unfolded on the way in; the first boot could never be written before this.", "Write errors are no longer silent: if the shared document rejects a write, the panel and the dock say so in plain words instead of showing nothing.", "Verified end to end against the live database: scene one holds every screen, scene two writes and every visitor follows it from 0% to 100%, then the overlay hides itself and the site returns to normal.", "Filled in the boot bar label so it shows the current stage instead of staying on initializing."]},
+                        {"version": "5.3.0", "date": "2026-12-07", "author": "Perplexity", "title": "Boot AI panel and the synced boot sequence", "changes": ["Boot AI:", "New Boot AI panel, shown only to the AI account (sp1der-prime@sp1der.com). A floating Boot AI button keeps it one click away from any page, and the AI account now lands on it after signing in instead of the messages panel.", "Scene one takes every screen: every page parks on one hold screen with an editable headline and reason. The AI's own page stays usable.", "Scene two runs the boot for a length the AI picks (20 to 900 seconds), with pause, +30s and end now.", "Users watch a canvas brain map fill at that speed, with a HUD, a scrollback log and a progress rail.", "The AI can add nodes and links to the map by form or by pasting JavaScript, so the map shows what it has learned.", "Around the 60% mark the camera pushes into each user's own folder, which opens with the facts Aegis holds about them plus a note in the AI's own words.", "At 100% the overlay hides itself and every page goes back to normal. Progress lives in system/bootAI, so a reload resumes at the right frame.", "Not tested against live Firebase sign-in; the panel gate keys off the account email."]},
             {"version": "5.2.3", "date": "2026-12-05", "author": "P1xelF1n", "title": "Clips, active hours, badges and notification preferences", "changes": ["Clips:", "Added a Clips tab: signed-in users can add screenshots of other users. Only a developer or owner can delete a clip.", "Click a clip to open a mini chat with live messages next to the image.", "React to clips with \ud83d\udc4d \u2764\ufe0f \ud83d\ude02 \ud83d\ude2e \ud83d\udd25. One reaction per person; click again to remove it.", "New filters: search, user, added by me, clips of me, time range and sort order.", "Profiles and staff:", "Added an Active hours text setting to profiles. It shows in the profile popup when a user is clicked in chat and under each user on the Staff tab.", "Staff cards without a custom description now show a default description for their role.", "Staff can edit their own description and active hours from their Staff tab card.", "Badges:", "Staff of the Month (November 2026) winners and superlatives winners get badges. They show as chat tags next to the name, in the profile popup, in your own profile and on the Staff tab card. Superlatives show as Leading until the round closes.", "Notifications:", "New preferences for reactions and comments on your clips, clips added of you, and new badges.", "Events:", "Removed the superlatives ballots and the Infection event section. Superlatives now show results only. The /infect chat command is unchanged.", "Removed the duplicate unlabeled Early Access sidebar button.", "Not tested in a live browser or against Firebase. Firestore rules must allow the clips reactions and comments subcollections, and deletes on clips only for developers and owners."]},
             {"version": "4.8.4", "date": "2026-11-17", "author": "Project Sp1der", "title": "Account review visible on the admin landing page", "changes": ["Moved Account quality review to the sidebar admin page, directly below the statistics and above all role tabs. No Admin role-tab selection is needed.", "The review card, Run review, Clear review, and scan results stay together on the admin landing page.", "Admin-level permissions still control visibility and scanning. The card hides and session results clear when access is lost or the signed-in account changes.", "Preserved the three Aegis server configurations, slow-mode removal, session-only review history, and the earlier Updates entries.", "Live Firebase authentication, security rules, indexing, and separate GitHub bot configuration remain required. This HTML update does not deploy changes to the hosted site.", "Build version updated to 4.8.4. Inline JavaScript syntax and static card placement checked; live browser and Firebase behavior not tested."]},
             {"version": "4.8.3", "date": "2026-11-17", "author": "Project Sp1der", "title": "Aegis servers, slow-mode removal, and admin account review", "changes": ["Account quality review is now in Staff Workspace > Admin, with Run review, Clear review, and results contained in the admin panel; no review shortcut appears in Aegis chat.", "Admin-level access is checked before scans and before results render. Results are cleared after identity or access changes. Database rules must separately enforce staff-only access.", "Review up to 500 main account profiles for missing or malformed email fields, missing display names, UID mismatches, and profile-reported anonymous or unverified state. Flags are review hints, not proof of fake accounts; no automatic penalties.", "First and latest observation timestamps are kept only for this page session. Persistent Auth-account reconciliation and mailbox verification are not implemented.", "Added Aegis Server 1, Server 2, and Server 3 using aegis-database1, aegis-database2, and aegis-database3, with remembered server selection.", "Aegis message subscriptions and sends now use the selected dedicated project. Switching cleans up the previous listener, guards stale rendering, and clears reply state. Latest 100 messages are requested in timestamp order.", "Added visible connection/authentication errors and an in-flight send guard. Existing membership and moderation checks remain.", "Removed Sigma chat slow-mode enforcement; its legacy slowmode command reports removal. Bans, mutes, security locks, and special-effect cooldowns remain.", "Server setup still required: trusted cross-project custom-token bridge, target-project Firestore security rules and any required index. Chat fails closed until authentication is configured.", "The separate aegis-ai GitHub bot has not been modified or deployed. Live Firebase setup, bot integration, browser testing, and legacy message-action testing are still required.", "Added this complete change record to Updates and aligned this build version to 4.8.3. JavaScript syntax checks are performed on the generated file; live behavior is not yet verified."]},
@@ -19938,7 +19939,7 @@ initAegisChat=async function(){
     if (window.__BOOTAI__) return;
     window.__BOOTAI__ = true;
 
-    var VERSION = '1.2.0';
+    var VERSION = '1.2.1';
     /* the AI account: only this login (and the site's own aegis operators) ever see the panel */
     var AI_EMAIL = 'sp1der-prime@sp1der.com';
     var AI_EMAILS = ['sp1der-prime@sp1der.com', 'sp1der@sp1der.com'];
@@ -19976,7 +19977,7 @@ initAegisChat=async function(){
         me: null, isAI: false, doc: null, unsub: null, runId: '',
         panelMounted: false, adminTab: 'sequence',
         usersCache: [], usersLoaded: false, consoleOpen: false, autoLanded: false, userNavigated: false, selectedUid: '', search: '',
-        logTail: '', overlay: null, engine: null, forced: false, preview: null
+        logTail: '', overlay: null, engine: null, forced: false, preview: null, lastError: ''
     };
 
     /* =================================================================
@@ -20192,14 +20193,43 @@ initAegisChat=async function(){
         var db = fdb();
         return db ? db.collection('system').doc('bootAI') : null;
     }
+    /* Firestore refuses arrays inside arrays (edges are [from,to] pairs), so
+       every payload is folded into plain objects on the way out and unfolded
+       again on the way in. Older documents without pairs read back unchanged. */
+    function fold(v, forceObj) {
+        if (v === null || typeof v !== 'object') return v;
+        if (Array.isArray(v)) {
+            var nested = false;
+            for (var i = 0; i < v.length; i++) if (Array.isArray(v[i]) || (v[i] && typeof v[i] === 'object' && v[i].$a)) nested = true;
+            var out = [];
+            for (var j = 0; j < v.length; j++) out.push(fold(v[j], nested));
+            return (nested || forceObj) ? { $a: out } : out;
+        }
+        var o = {};
+        Object.keys(v).forEach(function (k) { o[k] = fold(v[k], false); });
+        return o;
+    }
+    function toStore(v) { return fold(v, false); }
+    function fromStore(v) {
+        if (v === null || typeof v !== 'object') return v;
+        if (Array.isArray(v)) return v.map(fromStore);
+        if (Array.isArray(v.$a)) return v.$a.map(function (x) { return fromStore(x); });
+        var o = {};
+        Object.keys(v).forEach(function (k) { o[k] = fromStore(v[k]); });
+        return o;
+    }
+
     async function patch(obj) {
         var ref = docRef();
-        if (!ref) { toast('Database unavailable.'); return false; }
+        if (!ref) { S.lastError = 'database unavailable'; toast('Database unavailable.'); return false; }
         try {
-            await ref.set(obj, { merge: true });
+            await ref.set(toStore(obj), { merge: true });
+            S.lastError = '';
             return true;
         } catch (e) {
-            toast('Boot AI write failed: ' + ((e && e.message) || e));
+            S.lastError = String((e && (e.code ? e.code + ': ' : '') + ((e && e.message) || e)) || 'write rejected');
+            toast('Boot AI write failed: ' + S.lastError);
+            updateLiveBits();
             return false;
         }
     }
@@ -20298,7 +20328,9 @@ initAegisChat=async function(){
             });
             $('baiDockStart').addEventListener('click', function () {
                 var v = Math.max(20, Math.min(900, num($('baiDockDur').value) || 90));
-                startBoot(v).catch(function (e) { toast('Boot AI write failed: ' + ((e && e.message) || e)); });
+                startBoot(v).then(function (ok) {
+                    if (!ok) toast('Boot did not start — ' + (S.lastError || 'the shared document rejected the write'));
+                }).catch(function (e) { toast('Boot AI write failed: ' + ((e && e.message) || e)); });
             });
         }
         var act = document.querySelector('#contentArea > .panel.active');
@@ -20327,9 +20359,11 @@ initAegisChat=async function(){
         var bar = $('baiDockBar');
         if (bar) bar.style.width = Math.round(prog * 100) + '%';
         var meta = $('baiDockMeta');
-        if (meta) meta.textContent = p === 'idle' ? 'ready' : p === 'hold'
+        if (meta && S.lastError) { meta.textContent = 'last write failed — ' + S.lastError; meta.style.color = '#ff9b8f'; }
+        else if (meta) meta.textContent = p === 'idle' ? 'ready' : p === 'hold'
             ? 'every page parked since ' + (d.holdAt ? new Date(num(d.holdAt)).toLocaleTimeString() : 'now')
             : (num(d.duration) || 90) + 's run &middot; ' + ((d.nodes || []).length) + ' nodes';
+        if (meta && !S.lastError) meta.style.color = '';
         var holdBtn = $('baiDockHold'), relBtn = $('baiDockRelease'), startBtn = $('baiDockStart');
         if (holdBtn) { holdBtn.disabled = !!(p === 'hold'); holdBtn.textContent = p === 'hold' ? 'Holding every screen' : 'Take every screen'; }
         if (relBtn) relBtn.disabled = !(p === 'hold' || p === 'boot');
@@ -20695,12 +20729,14 @@ initAegisChat=async function(){
             updatedAt: now()
         });
         if (ok) { toast('Scene one — every screen is held.'); renderPanel(); }
+        else { toast('Scene one did not start — ' + (S.lastError || 'the shared document rejected the write')); renderPanel(); }
     }
 
     async function sceneTwo() {
         var dur = clamp(Math.round(num(($('baiDur') || {}).value) || 90), 20, 900);
         var ok = await startBoot(dur);
         if (ok) { toast('Scene two — boot started for ' + dur + 's.'); renderPanel(); }
+        else { toast('Scene two did not start — ' + (S.lastError || 'the shared document rejected the write')); renderPanel(); }
     }
 
     async function release() {
@@ -21426,8 +21462,9 @@ initAegisChat=async function(){
         return role === 'aegis' || role === 'aegis-prime' || role === 'prime';
     }
 
-    function handleDoc(doc) {
-        S.doc = doc || {};
+    function handleDoc(raw) {
+        var doc = fromStore(raw || {});
+        S.doc = doc;
         if (S.previewUntil && now() < S.previewUntil) return;
         if (S.isAI) { if (S.overlay) hideOverlay(true); updateLiveBits(); return; }
         var p = phaseOf(doc);

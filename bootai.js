@@ -26,7 +26,7 @@
     if (window.__BOOTAI__) return;
     window.__BOOTAI__ = true;
 
-    var VERSION = '1.2.0';
+    var VERSION = '1.2.1';
     /* the AI account: only this login (and the site's own aegis operators) ever see the panel */
     var AI_EMAIL = 'sp1der-prime@sp1der.com';
     var AI_EMAILS = ['sp1der-prime@sp1der.com', 'sp1der@sp1der.com'];
@@ -64,7 +64,7 @@
         me: null, isAI: false, doc: null, unsub: null, runId: '',
         panelMounted: false, adminTab: 'sequence',
         usersCache: [], usersLoaded: false, consoleOpen: false, autoLanded: false, userNavigated: false, selectedUid: '', search: '',
-        logTail: '', overlay: null, engine: null, forced: false, preview: null
+        logTail: '', overlay: null, engine: null, forced: false, preview: null, lastError: ''
     };
 
     /* =================================================================
@@ -280,14 +280,43 @@
         var db = fdb();
         return db ? db.collection('system').doc('bootAI') : null;
     }
+    /* Firestore refuses arrays inside arrays (edges are [from,to] pairs), so
+       every payload is folded into plain objects on the way out and unfolded
+       again on the way in. Older documents without pairs read back unchanged. */
+    function fold(v, forceObj) {
+        if (v === null || typeof v !== 'object') return v;
+        if (Array.isArray(v)) {
+            var nested = false;
+            for (var i = 0; i < v.length; i++) if (Array.isArray(v[i]) || (v[i] && typeof v[i] === 'object' && v[i].$a)) nested = true;
+            var out = [];
+            for (var j = 0; j < v.length; j++) out.push(fold(v[j], nested));
+            return (nested || forceObj) ? { $a: out } : out;
+        }
+        var o = {};
+        Object.keys(v).forEach(function (k) { o[k] = fold(v[k], false); });
+        return o;
+    }
+    function toStore(v) { return fold(v, false); }
+    function fromStore(v) {
+        if (v === null || typeof v !== 'object') return v;
+        if (Array.isArray(v)) return v.map(fromStore);
+        if (Array.isArray(v.$a)) return v.$a.map(function (x) { return fromStore(x); });
+        var o = {};
+        Object.keys(v).forEach(function (k) { o[k] = fromStore(v[k]); });
+        return o;
+    }
+
     async function patch(obj) {
         var ref = docRef();
-        if (!ref) { toast('Database unavailable.'); return false; }
+        if (!ref) { S.lastError = 'database unavailable'; toast('Database unavailable.'); return false; }
         try {
-            await ref.set(obj, { merge: true });
+            await ref.set(toStore(obj), { merge: true });
+            S.lastError = '';
             return true;
         } catch (e) {
-            toast('Boot AI write failed: ' + ((e && e.message) || e));
+            S.lastError = String((e && (e.code ? e.code + ': ' : '') + ((e && e.message) || e)) || 'write rejected');
+            toast('Boot AI write failed: ' + S.lastError);
+            updateLiveBits();
             return false;
         }
     }
@@ -386,7 +415,9 @@
             });
             $('baiDockStart').addEventListener('click', function () {
                 var v = Math.max(20, Math.min(900, num($('baiDockDur').value) || 90));
-                startBoot(v).catch(function (e) { toast('Boot AI write failed: ' + ((e && e.message) || e)); });
+                startBoot(v).then(function (ok) {
+                    if (!ok) toast('Boot did not start — ' + (S.lastError || 'the shared document rejected the write'));
+                }).catch(function (e) { toast('Boot AI write failed: ' + ((e && e.message) || e)); });
             });
         }
         var act = document.querySelector('#contentArea > .panel.active');
@@ -415,9 +446,11 @@
         var bar = $('baiDockBar');
         if (bar) bar.style.width = Math.round(prog * 100) + '%';
         var meta = $('baiDockMeta');
-        if (meta) meta.textContent = p === 'idle' ? 'ready' : p === 'hold'
+        if (meta && S.lastError) { meta.textContent = 'last write failed — ' + S.lastError; meta.style.color = '#ff9b8f'; }
+        else if (meta) meta.textContent = p === 'idle' ? 'ready' : p === 'hold'
             ? 'every page parked since ' + (d.holdAt ? new Date(num(d.holdAt)).toLocaleTimeString() : 'now')
             : (num(d.duration) || 90) + 's run &middot; ' + ((d.nodes || []).length) + ' nodes';
+        if (meta && !S.lastError) meta.style.color = '';
         var holdBtn = $('baiDockHold'), relBtn = $('baiDockRelease'), startBtn = $('baiDockStart');
         if (holdBtn) { holdBtn.disabled = !!(p === 'hold'); holdBtn.textContent = p === 'hold' ? 'Holding every screen' : 'Take every screen'; }
         if (relBtn) relBtn.disabled = !(p === 'hold' || p === 'boot');
@@ -783,12 +816,14 @@
             updatedAt: now()
         });
         if (ok) { toast('Scene one — every screen is held.'); renderPanel(); }
+        else { toast('Scene one did not start — ' + (S.lastError || 'the shared document rejected the write')); renderPanel(); }
     }
 
     async function sceneTwo() {
         var dur = clamp(Math.round(num(($('baiDur') || {}).value) || 90), 20, 900);
         var ok = await startBoot(dur);
         if (ok) { toast('Scene two — boot started for ' + dur + 's.'); renderPanel(); }
+        else { toast('Scene two did not start — ' + (S.lastError || 'the shared document rejected the write')); renderPanel(); }
     }
 
     async function release() {
@@ -1514,8 +1549,9 @@
         return role === 'aegis' || role === 'aegis-prime' || role === 'prime';
     }
 
-    function handleDoc(doc) {
-        S.doc = doc || {};
+    function handleDoc(raw) {
+        var doc = fromStore(raw || {});
+        S.doc = doc;
         if (S.previewUntil && now() < S.previewUntil) return;
         if (S.isAI) { if (S.overlay) hideOverlay(true); updateLiveBits(); return; }
         var p = phaseOf(doc);
