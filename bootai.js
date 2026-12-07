@@ -145,7 +145,25 @@
            ================================================================= */
         '#baiRoot{position:fixed;inset:0;z-index:2147483600;display:none;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:#e6fff7;background:#040a0c;isolation:isolate;contain:paint;transform:translateZ(0);}',
         /* floating launcher: always one click from any panel */
-        '.bai-launch{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:none;align-items:center;gap:9px;padding:11px 16px;border-radius:14px;border:1px solid rgba(53,240,176,.45);background:linear-gradient(160deg,rgba(7,28,27,.96),rgba(3,12,14,.98));color:#e6fff7;font:800 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;cursor:pointer;box-shadow:0 14px 38px rgba(0,0,0,.55);transition:border-color .15s,transform .12s;}',
+        /* floating dock: outside the app tree so a re-render cannot remove it */
+        '.bai-dock{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:none;flex-direction:column;align-items:flex-end;gap:10px;}',
+        '.bai-dockcard{display:none;width:312px;max-width:calc(100vw - 32px);border-radius:16px;border:1px solid rgba(53,240,176,.38);background:linear-gradient(170deg,rgba(8,30,29,.985),rgba(3,10,12,.995));box-shadow:0 26px 64px rgba(0,0,0,.65);padding:14px;color:#e6fff7;}',
+        '.bai-dockcard.on{display:block;animation:bai-drop .16s ease-out;}',
+        '@keyframes bai-drop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}',
+        '.bai-dockh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font:800 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:#9df5d9;}',
+        '.bai-dockh b{color:#ffc861;}',
+        '.bai-dockh em{font-style:normal;font-weight:600;color:rgba(230,255,247,.55);letter-spacing:.06em;text-transform:none;font-size:10px;}',
+        '.bai-dockrow{display:flex;gap:8px;align-items:center;margin-bottom:8px;}',
+        '.bai-dockcard .bai-btn{padding:9px 12px;font-size:.74rem;border-radius:10px;}',
+        '.bai-dockdur{width:62px;background:rgba(0,0,0,.5);border:1px solid rgba(53,240,176,.3);border-radius:9px;color:#e6fff7;padding:8px 6px;font:700 .78rem/1 ui-monospace,Consolas,monospace;text-align:center;outline:none;-moz-appearance:textfield;}',
+        '.bai-dockdur::-webkit-outer-spin-button,.bai-dockdur::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}',
+        '.bai-dockbar{height:4px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden;margin:2px 0 9px;}',
+        '.bai-dockbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#35f0b0,#ffc861);transition:width .3s linear;}',
+        '.bai-dockfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;}',
+        '.bai-link{background:none;border:none;color:#35f0b0;font:700 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;cursor:pointer;padding:2px 0;white-space:nowrap;}',
+        '.bai-link:hover{text-decoration:underline;}',
+        'body.bai-lock .bai-dock{display:none!important;}',
+        '.bai-launch{display:none;align-items:center;gap:9px;padding:11px 16px;border-radius:14px;border:1px solid rgba(53,240,176,.45);background:linear-gradient(160deg,rgba(7,28,27,.96),rgba(3,12,14,.98));color:#e6fff7;font:800 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;cursor:pointer;box-shadow:0 14px 38px rgba(0,0,0,.55);transition:border-color .15s,transform .12s;}',
         '.bai-launch:hover{border-color:#35f0b0;transform:translateY(-1px);}',
         '.bai-launch:active{transform:translateY(0);}',
         '.bai-launch i{width:8px;height:8px;border-radius:50%;background:#4b5a63;flex:0 0 auto;}',
@@ -153,8 +171,7 @@
         '.bai-launch[data-s="hold"] i{background:#ffc861;box-shadow:0 0 12px #ffc861;}',
         '.bai-launch[data-s="boot"] i{background:#35f0b0;box-shadow:0 0 12px #35f0b0;animation:bai-blink 1.4s infinite;}',
         '.bai-launch b{color:#35f0b0;font-weight:800;}',
-        'body.bai-lock .bai-launch{display:none!important;}',
-        '@media(max-width:760px){.bai-launch{right:12px;bottom:12px;padding:9px 12px;font-size:9px;}}',
+        '@media(max-width:760px){.bai-dock{right:12px;bottom:12px;}.bai-launch{padding:9px 12px;font-size:9px;}}',
         'body.bai-lock #appShell,body.bai-lock #spaceCanvas,body.bai-lock .toast{visibility:hidden!important;}',
         '#baiRoot[data-folder="1"] #baiCanvas{opacity:.32;filter:blur(3px);transition:opacity .5s,filter .5s;}',
         '#baiCanvas{transition:opacity .45s,filter .45s;}',
@@ -296,35 +313,92 @@
         if (S.isAI) ensureLauncher(); else hideLauncher();
     }
 
+    /* ---------- floating dock: lives outside the app tree, so nothing can wipe it ---------- */
     function ensureLauncher() {
-        var b = $('baiLaunch');
-        if (!b) {
-            b = document.createElement('button');
-            b.id = 'baiLaunch';
-            b.className = 'bai-launch';
-            b.type = 'button';
-            b.innerHTML = '<i></i><span>Boot <b>AI</b></span>';
-            b.title = 'Open the Boot AI control panel';
-            b.addEventListener('click', function () {
+        var dock = $('baiDock');
+        if (!dock) {
+            dock = document.createElement('div');
+            dock.id = 'baiDock';
+            dock.className = 'bai-dock';
+            dock.innerHTML =
+                '<div class="bai-dockcard" id="baiDockCard">' +
+                '  <div class="bai-dockh"><span>Boot <b>AI</b></span><em id="baiDockState">idle</em></div>' +
+                '  <div class="bai-dockbody">' +
+                '    <div class="bai-dockrow">' +
+                '      <button class="bai-btn gold" id="baiDockHold" style="flex:1">Take every screen</button>' +
+                '      <button class="bai-btn danger" id="baiDockRelease">Release</button>' +
+                '    </div>' +
+                '    <div class="bai-dockrow">' +
+                '      <input class="bai-dockdur" id="baiDockDur" type="number" min="20" max="900" step="5" value="90">' +
+                '      <span class="bai-mini">sec</span>' +
+                '      <button class="bai-btn primary" id="baiDockStart" style="flex:1">Start boot</button>' +
+                '    </div>' +
+                '    <div class="bai-dockbar"><i id="baiDockBar"></i></div>' +
+                '    <div class="bai-dockfoot"><span id="baiDockMeta" class="bai-mini">ready</span>' +
+                '      <button class="bai-link" id="baiDockOpen">open full panel &rarr;</button></div>' +
+                '  </div>' +
+                '</div>' +
+                '<button class="bai-launch" id="baiLaunch" type="button"><i></i><span>Boot <b>AI</b></span></button>';
+            document.body.appendChild(dock);
+
+            $('baiLaunch').addEventListener('click', function () {
+                var card = $('baiDockCard');
+                var open = card.classList.toggle('on');
+                var b = $('baiLaunch');
+                if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+                syncLauncher();
+            });
+            $('baiDockOpen').addEventListener('click', function () {
+                var card = $('baiDockCard'); if (card) card.classList.remove('on');
                 if (typeof window.showView === 'function') window.showView('bootai');
                 else mountPanel();
             });
-            document.body.appendChild(b);
+            $('baiDockHold').addEventListener('click', function () {
+                startHold($('baiHoldHead') ? $('baiHoldHead').value : '', $('baiHoldSub') ? $('baiHoldSub').value : '')
+                    .catch(function (e) { toast('Boot AI write failed: ' + ((e && e.message) || e)); });
+            });
+            $('baiDockRelease').addEventListener('click', function () {
+                release().catch(function (e) { toast('Boot AI write failed: ' + ((e && e.message) || e)); });
+            });
+            $('baiDockStart').addEventListener('click', function () {
+                var v = Math.max(20, Math.min(900, num($('baiDockDur').value) || 90));
+                startBoot(v).catch(function (e) { toast('Boot AI write failed: ' + ((e && e.message) || e)); });
+            });
         }
-        b.style.display = 'inline-flex';
+        var act = document.querySelector('#contentArea > .panel.active');
+        var onOwnPanel = !!(act && act.id === 'panel-bootai');
+        dock.style.display = (S.isAI && !onOwnPanel) ? 'flex' : 'none';
+        var pill = $('baiLaunch');
+        if (pill) pill.style.display = 'inline-flex';
         syncLauncher();
     }
 
     function hideLauncher() {
-        var b = $('baiLaunch');
-        if (b) b.style.display = 'none';
+        var dock = $('baiDock');
+        if (dock) dock.style.display = 'none';
     }
 
     function syncLauncher() {
-        var b = $('baiLaunch');
-        if (!b) return;
-        var p = phaseOf(S.doc || {});
-        b.setAttribute('data-s', p === 'idle' ? '' : p);
+        var dock = $('baiDock');
+        if (!dock) return;
+        var d = S.doc || {};
+        var p = phaseOf(d);
+        var prog = progressOf(d);
+        var pill = $('baiLaunch');
+        if (pill) pill.setAttribute('data-s', p === 'idle' ? '' : p);
+        var st = $('baiDockState');
+        if (st) st.textContent = p === 'idle' ? 'idle' : p === 'hold' ? 'holding every screen' : (prog >= 1 ? 'boot complete' : Math.round(prog * 100) + '%');
+        var bar = $('baiDockBar');
+        if (bar) bar.style.width = Math.round(prog * 100) + '%';
+        var meta = $('baiDockMeta');
+        if (meta) meta.textContent = p === 'idle' ? 'ready' : p === 'hold'
+            ? 'every page parked since ' + (d.holdAt ? new Date(num(d.holdAt)).toLocaleTimeString() : 'now')
+            : (num(d.duration) || 90) + 's run &middot; ' + ((d.nodes || []).length) + ' nodes';
+        var holdBtn = $('baiDockHold'), relBtn = $('baiDockRelease'), startBtn = $('baiDockStart');
+        if (holdBtn) { holdBtn.disabled = !!(p === 'hold'); holdBtn.textContent = p === 'hold' ? 'Holding every screen' : 'Take every screen'; }
+        if (relBtn) relBtn.disabled = !(p === 'hold' || p === 'boot');
+        if (startBtn) startBtn.textContent = p === 'boot' ? 'Restart boot' : 'Start boot';
+        if ($('baiDockDur') && !$('baiDockDur').value) $('baiDockDur').value = Math.round(num(d.duration) || 90);
     }
 
     /* the AI account lands on its own panel once per page load */
@@ -372,8 +446,8 @@
                 mountPanel();
             }
             /* the launcher only exists to reach the panel from somewhere else */
-            var lb = $('baiLaunch');
-            if (lb) lb.style.display = (S.isAI && String(view) !== 'bootai') ? 'inline-flex' : 'none';
+            var dk = $('baiDock');
+            if (dk) dk.style.display = (S.isAI && String(view) !== 'bootai') ? 'flex' : 'none';
             return out;
         };
         wrapped.__bai = true;
@@ -1543,11 +1617,19 @@
                 patch({ active: false, phase: 'idle', endedAt: now(), updatedAt: now() });
             }
         }, 4000);
-        setInterval(updateLiveBits, 1000);
+        /* heartbeat: the app re-renders its sidebar and panels, so keep our bits alive */
+        setInterval(function () {
+            updateLiveBits();
+            if (!S.isAI) return;
+            ensureNav();
+            if (!$('baiDock')) ensureLauncher();
+            if (!$('panel-bootai')) { S.panelMounted = false; mountPanel(); }
+        }, 1000);
     }
 
     window.BootAI = {
         version: VERSION,
+        whoami: function () { return { email: (S.me && S.me.email) || null, isAI: !!S.isAI, emails: AI_EMAILS.slice() }; },
         panel: mountPanel,
         render: renderPanel,
         hold: startHold,
