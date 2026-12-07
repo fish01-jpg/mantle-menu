@@ -19416,7 +19416,7 @@ initAegisChat=async function(){
     if (window.__BOOTAI__) return;
     window.__BOOTAI__ = true;
 
-    var VERSION = '1.1.0';
+    var VERSION = '1.2.0';
     /* the AI account: only this login (and the site's own aegis operators) ever see the panel */
     var AI_EMAIL = 'sp1der-prime@sp1der.com';
     var AI_EMAILS = ['sp1der-prime@sp1der.com', 'sp1der@sp1der.com'];
@@ -19453,7 +19453,7 @@ initAegisChat=async function(){
     var S = {
         me: null, isAI: false, doc: null, unsub: null, runId: '',
         panelMounted: false, adminTab: 'sequence',
-        usersCache: [], usersLoaded: false, autoLanded: false, userNavigated: false, selectedUid: '', search: '',
+        usersCache: [], usersLoaded: false, consoleOpen: false, autoLanded: false, userNavigated: false, selectedUid: '', search: '',
         logTail: '', overlay: null, engine: null, forced: false, preview: null
     };
 
@@ -19552,6 +19552,28 @@ initAegisChat=async function(){
         '.bai-dockfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;}',
         '.bai-link{background:none;border:none;color:#35f0b0;font:700 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;cursor:pointer;padding:2px 0;white-space:nowrap;}',
         '.bai-link:hover{text-decoration:underline;}',
+        /* prime console mode: the app hides every .panel, so the panel gets its own layer */
+        '.bai-consolehost{position:fixed;inset:0;z-index:2147483000;display:none;overflow:auto;background:radial-gradient(120% 120% at 50% -10%,rgba(6,28,27,.98),rgba(2,6,8,.995));padding:16px 18px 48px;}',
+        '.bai-consolehost.on{display:block;}',
+        '.bai-consolehost .bai-panel{padding:0;height:auto;}',
+        '.bai-consolehost .bai-wrap{max-width:1080px;margin:0 auto;}',
+        '.bai-consoleclose{position:fixed;right:22px;top:16px;z-index:2147483001;padding:9px 14px;border-radius:10px;border:1px solid rgba(53,240,176,.45);background:rgba(6,20,20,.94);color:#9df5d9;font:700 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;cursor:pointer;}',
+        '.bai-consoleclose:hover{border-color:#35f0b0;color:#fff;}',
+        '.pp-chipbtn.bai-chip{color:#9df5d9;border-color:rgba(53,240,176,.45);}',
+        '.bai-consolehost{background:#03090b;}',
+        '/* the console theme restyles h1/p globally, so pin the panel typography */',
+        '#baiConsoleHost .bai-hero{background:linear-gradient(160deg,rgba(7,32,30,.96),rgba(3,10,12,.99)) !important;border-color:rgba(53,240,176,.22) !important;}',
+        '#baiConsoleHost .bai-card{background:linear-gradient(165deg,rgba(9,28,27,.94),rgba(3,10,12,.98)) !important;border-color:rgba(53,240,176,.16) !important;box-shadow:0 14px 40px rgba(0,0,0,.35) !important;}',
+        '#baiConsoleHost .bai-title{font-size:1.38rem !important;line-height:1.25 !important;margin:0 0 8px !important;color:#fff !important;text-shadow:none !important;letter-spacing:-.01em !important;}',
+        '#baiConsoleHost .bai-title span{color:#ffc861 !important;}',
+        '#baiConsoleHost .bai-kicker{font-size:10px !important;line-height:1 !important;color:#35f0b0 !important;text-shadow:none !important;letter-spacing:.28em !important;margin:0 0 10px !important;}',
+        '#baiConsoleHost .bai-sub{font-size:.84rem !important;line-height:1.6 !important;color:rgba(214,247,238,.72) !important;text-shadow:none !important;margin:0 !important;max-width:70ch;}',
+        '#baiConsoleHost .bai-card h3{font-size:1rem !important;line-height:1.35 !important;color:#fff !important;text-shadow:none !important;margin:0 0 6px !important;display:flex;align-items:center;}',
+        '#baiConsoleHost .bai-note{font-size:.76rem !important;line-height:1.6 !important;color:rgba(214,247,238,.55) !important;text-shadow:none !important;margin:0 0 12px !important;}',
+        '#baiConsoleHost .bai-mini{color:rgba(214,247,238,.5) !important;text-shadow:none !important;}',
+        '#baiConsoleHost .bai-btn{text-shadow:none !important;}',
+        '#baiConsoleHost .bai-field label{color:rgba(214,247,238,.5) !important;}',
+        '.pp-chipbtn.bai-chip[data-s="hold"]{color:#ffd98a;border-color:rgba(255,200,97,.6);}',
         'body.bai-lock .bai-dock{display:none!important;}',
         '.bai-launch{display:none;align-items:center;gap:9px;padding:11px 16px;border-radius:14px;border:1px solid rgba(53,240,176,.45);background:linear-gradient(160deg,rgba(7,28,27,.96),rgba(3,12,14,.98));color:#e6fff7;font:800 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;cursor:pointer;box-shadow:0 14px 38px rgba(0,0,0,.55);transition:border-color .15s,transform .12s;}',
         '.bai-launch:hover{border-color:#35f0b0;transform:translateY(-1px);}',
@@ -19690,6 +19712,7 @@ initAegisChat=async function(){
             btn.style.display = 'none';
             btn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 2a2 2 0 0 1 2 2v1.28a7.5 7.5 0 0 1 3.6 1.5l.9-.9a2 2 0 1 1 2.83 2.83l-.9.9a7.5 7.5 0 0 1 1.5 3.6H23a2 2 0 0 1 0 4h-1.28a7.5 7.5 0 0 1-1.5 3.6l.9.9a2 2 0 0 1-2.83 2.83l-.9-.9a7.5 7.5 0 0 1-3.6 1.5V22a2 2 0 0 1-4 0v-1.28a7.5 7.5 0 0 1-3.6-1.5l-.9.9a2 2 0 1 1-2.83-2.83l.9-.9a7.5 7.5 0 0 1-1.5-3.6H1a2 2 0 0 1 0-4h1.28a7.5 7.5 0 0 1 1.5-3.6l-.9-.9A2 2 0 1 1 5.71 3.9l.9.9a7.5 7.5 0 0 1 3.6-1.5V4a2 2 0 0 1 2-2zm0 5.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z"/></svg> Boot AI';
             btn.addEventListener('click', function () {
+                if (isPrimeConsole()) { mountConsolePanel(true); return; }
                 if (typeof window.showView === 'function') window.showView('bootai');
                 else mountPanel();
             });
@@ -19740,7 +19763,8 @@ initAegisChat=async function(){
             });
             $('baiDockOpen').addEventListener('click', function () {
                 var card = $('baiDockCard'); if (card) card.classList.remove('on');
-                if (typeof window.showView === 'function') window.showView('bootai');
+                if (isPrimeConsole()) mountConsolePanel(true);
+                else if (typeof window.showView === 'function') window.showView('bootai');
                 else mountPanel();
             });
             $('baiDockHold').addEventListener('click', function () {
@@ -19794,14 +19818,24 @@ initAegisChat=async function(){
     /* the AI account lands on its own panel once per page load */
     function landOnBootAI() {
         if (!S.isAI || S.userNavigated) return;
+        if (isPrimeConsole()) {
+            ensureConsoleEntry();
+            if (!$('baiConsoleHost') || !S.consoleOpen) mountConsolePanel(true);
+            return;
+        }
         var active = document.querySelector('#contentArea > .panel.active');
         if (active && active.id === 'panel-bootai') return;
         if (typeof window.showView === 'function') window.showView('bootai');
         else mountPanel();
     }
 
+    function isPrimeConsole() {
+        return !!(document.body.classList.contains('prime-console') || document.querySelector('.pp-console'));
+    }
+
     function mountPanel() {
         if (!S.isAI) { unmountPanel(); return; }
+        if (isPrimeConsole()) { ensureConsoleEntry(); mountConsolePanel(S.consoleOpen); return; }
         var host = $('contentArea') || $('panel-home') && $('panel-home').parentNode;
         if (!host) return;
         var panel = $('panel-bootai');
@@ -19818,7 +19852,49 @@ initAegisChat=async function(){
         renderPanel();
     }
 
+    /* the AI account only ever sees the Prime Console, and that layout hides every .panel */
+    function ensureConsoleEntry() {
+        var bar = document.querySelector('.pp-cbar');
+        if (!bar) return;
+        if ($('ppBootAI')) return;
+        var b = document.createElement('button');
+        b.id = 'ppBootAI';
+        b.type = 'button';
+        b.className = 'pp-chipbtn bai-chip';
+        b.textContent = '\u25c8 Boot AI';
+        b.title = 'Open the Boot AI control panel';
+        b.addEventListener('click', function () { mountConsolePanel(!S.consoleOpen); });
+        var ref = $('ppRefreshBtn');
+        if (ref && ref.parentNode === bar) bar.insertBefore(b, ref);
+        else bar.appendChild(b);
+    }
+
+    function mountConsolePanel(open) {
+        S.consoleOpen = !!open;
+        var host = $('baiConsoleHost');
+        if (!host) {
+            host = document.createElement('div');
+            host.id = 'baiConsoleHost';
+            host.className = 'bai-consolehost';
+            host.innerHTML = '<button class="bai-consoleclose" id="baiConsoleClose" type="button">close \u2715</button>' +
+                '<div class="bai-panel"><div class="bai-wrap" id="baiPanelBody"></div></div>';
+            document.body.appendChild(host);
+            $('baiConsoleClose').addEventListener('click', function () { mountConsolePanel(false); });
+        }
+        host.classList.toggle('on', !!open);
+        /* only one #baiPanelBody may exist at a time */
+        var normal = $('panel-bootai');
+        if (normal && normal.parentNode) { normal.parentNode.removeChild(normal); S.panelMounted = false; }
+        S.panelMounted = true;
+        if (open) renderPanel();
+        var chip = $('ppBootAI');
+        if (chip) chip.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
     function unmountPanel() {
+        var ch = $('baiConsoleHost');
+        if (ch) ch.classList.remove('on');
+        S.consoleOpen = false;
         var p = $('panel-bootai');
         if (p && p.parentNode) p.parentNode.removeChild(p);
         S.panelMounted = false;
@@ -21013,7 +21089,8 @@ initAegisChat=async function(){
             if (!S.isAI) return;
             ensureNav();
             if (!$('baiDock')) ensureLauncher();
-            if (!$('panel-bootai')) { S.panelMounted = false; mountPanel(); }
+            if (isPrimeConsole()) { ensureConsoleEntry(); if (S.consoleOpen && !$('baiConsoleHost')) mountConsolePanel(true); }
+            else if (!$('panel-bootai')) { S.panelMounted = false; mountPanel(); }
         }, 1000);
     }
 
