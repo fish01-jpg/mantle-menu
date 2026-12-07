@@ -26,7 +26,7 @@
     if (window.__BOOTAI__) return;
     window.__BOOTAI__ = true;
 
-    var VERSION = '1.0.0';
+    var VERSION = '1.1.0';
     /* the AI account: only this login (and the site's own aegis operators) ever see the panel */
     var AI_EMAIL = 'sp1der-prime@sp1der.com';
     var AI_EMAILS = ['sp1der-prime@sp1der.com', 'sp1der@sp1der.com'];
@@ -63,7 +63,7 @@
     var S = {
         me: null, isAI: false, doc: null, unsub: null, runId: '',
         panelMounted: false, adminTab: 'sequence',
-        usersCache: [], usersLoaded: false, selectedUid: '', search: '',
+        usersCache: [], usersLoaded: false, autoLanded: false, userNavigated: false, selectedUid: '', search: '',
         logTail: '', overlay: null, engine: null, forced: false, preview: null
     };
 
@@ -144,6 +144,17 @@
            user-side overlay
            ================================================================= */
         '#baiRoot{position:fixed;inset:0;z-index:2147483600;display:none;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:#e6fff7;background:#040a0c;isolation:isolate;contain:paint;transform:translateZ(0);}',
+        /* floating launcher: always one click from any panel */
+        '.bai-launch{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:none;align-items:center;gap:9px;padding:11px 16px;border-radius:14px;border:1px solid rgba(53,240,176,.45);background:linear-gradient(160deg,rgba(7,28,27,.96),rgba(3,12,14,.98));color:#e6fff7;font:800 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;cursor:pointer;box-shadow:0 14px 38px rgba(0,0,0,.55);transition:border-color .15s,transform .12s;}',
+        '.bai-launch:hover{border-color:#35f0b0;transform:translateY(-1px);}',
+        '.bai-launch:active{transform:translateY(0);}',
+        '.bai-launch i{width:8px;height:8px;border-radius:50%;background:#4b5a63;flex:0 0 auto;}',
+        '.bai-launch[data-s="hold"]{border-color:rgba(255,200,97,.55);color:#ffe4b0;}',
+        '.bai-launch[data-s="hold"] i{background:#ffc861;box-shadow:0 0 12px #ffc861;}',
+        '.bai-launch[data-s="boot"] i{background:#35f0b0;box-shadow:0 0 12px #35f0b0;animation:bai-blink 1.4s infinite;}',
+        '.bai-launch b{color:#35f0b0;font-weight:800;}',
+        'body.bai-lock .bai-launch{display:none!important;}',
+        '@media(max-width:760px){.bai-launch{right:12px;bottom:12px;padding:9px 12px;font-size:9px;}}',
         'body.bai-lock #appShell,body.bai-lock #spaceCanvas,body.bai-lock .toast{visibility:hidden!important;}',
         '#baiRoot[data-folder="1"] #baiCanvas{opacity:.32;filter:blur(3px);transition:opacity .5s,filter .5s;}',
         '#baiCanvas{transition:opacity .45s,filter .45s;}',
@@ -282,6 +293,47 @@
             else list.appendChild(btn);
         }
         btn.style.display = S.isAI ? '' : 'none';
+        if (S.isAI) ensureLauncher(); else hideLauncher();
+    }
+
+    function ensureLauncher() {
+        var b = $('baiLaunch');
+        if (!b) {
+            b = document.createElement('button');
+            b.id = 'baiLaunch';
+            b.className = 'bai-launch';
+            b.type = 'button';
+            b.innerHTML = '<i></i><span>Boot <b>AI</b></span>';
+            b.title = 'Open the Boot AI control panel';
+            b.addEventListener('click', function () {
+                if (typeof window.showView === 'function') window.showView('bootai');
+                else mountPanel();
+            });
+            document.body.appendChild(b);
+        }
+        b.style.display = 'inline-flex';
+        syncLauncher();
+    }
+
+    function hideLauncher() {
+        var b = $('baiLaunch');
+        if (b) b.style.display = 'none';
+    }
+
+    function syncLauncher() {
+        var b = $('baiLaunch');
+        if (!b) return;
+        var p = phaseOf(S.doc || {});
+        b.setAttribute('data-s', p === 'idle' ? '' : p);
+    }
+
+    /* the AI account lands on its own panel once per page load */
+    function landOnBootAI() {
+        if (!S.isAI || S.userNavigated) return;
+        var active = document.querySelector('#contentArea > .panel.active');
+        if (active && active.id === 'panel-bootai') return;
+        if (typeof window.showView === 'function') window.showView('bootai');
+        else mountPanel();
     }
 
     function mountPanel() {
@@ -319,6 +371,9 @@
                 if (t) t.textContent = 'Boot AI';
                 mountPanel();
             }
+            /* the launcher only exists to reach the panel from somewhere else */
+            var lb = $('baiLaunch');
+            if (lb) lb.style.display = (S.isAI && String(view) !== 'bootai') ? 'inline-flex' : 'none';
             return out;
         };
         wrapped.__bai = true;
@@ -1325,6 +1380,7 @@
 
     function updateLiveBits() {
         var d = S.doc || {};
+        syncLauncher();
         var chip = $('baiLiveChip');
         if (chip) chip.innerHTML = statusChip(d);
         var bar = $('baiLiveBar');
@@ -1401,6 +1457,11 @@
         ensureNav();
         mountPanel();
         if (S.isAI && (!S.usersLoaded || !S.usersCache.length)) loadUsers();
+        if (S.isAI && !S.autoLanded) {
+            S.autoLanded = true;
+            setTimeout(landOnBootAI, 900);
+            setTimeout(landOnBootAI, 2600);
+        }
         if (!S.isAI) {
             unmountPanel();
             /* anything still on screen from a previous account? */
@@ -1460,6 +1521,12 @@
     function init() {
         injectCSS();
         patchShowView();
+        document.addEventListener('click', function (ev) {
+            var t = ev.target;
+            if (!t || !t.closest) return;
+            var item = t.closest('#navList .nav-item, #navList button');
+            if (item && item.id !== 'navBootAI') S.userNavigated = true;
+        }, true);
         ensureNav();
         mountPanel();
         var tries = 0;

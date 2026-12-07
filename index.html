@@ -2,7 +2,7 @@
 <html lang="en"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Project Sp1der — 4.8.4 + Aegis Prime 5.2.1</title>
+    <title>Project Sp1der — 5.3.0 + Aegis Prime 5.2.2</title>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
@@ -3663,7 +3663,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '4.8.4';
+        const APP_VERSION = '5.3.0';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -9361,6 +9361,7 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            {"version": "5.3.0", "date": "2026-12-07", "author": "Perplexity", "title": "Boot AI panel and the synced boot sequence", "changes": ["Boot AI:", "New Boot AI panel, shown only to the AI account (sp1der-prime@sp1der.com). A floating Boot AI button keeps it one click away from any page, and the AI account now lands on it after signing in instead of the messages panel.", "Scene one takes every screen: every page parks on one hold screen with an editable headline and reason. The AI's own page stays usable.", "Scene two runs the boot for a length the AI picks (20 to 900 seconds), with pause, +30s and end now.", "Users watch a canvas brain map fill at that speed, with a HUD, a scrollback log and a progress rail.", "The AI can add nodes and links to the map by form or by pasting JavaScript, so the map shows what it has learned.", "Around the 60% mark the camera pushes into each user's own folder, which opens with the facts Aegis holds about them plus a note in the AI's own words.", "At 100% the overlay hides itself and every page goes back to normal. Progress lives in system/bootAI, so a reload resumes at the right frame.", "Not tested against live Firebase sign-in; the panel gate keys off the account email."]},
             {"version": "4.8.4", "date": "2026-11-17", "author": "Project Sp1der", "title": "Account review visible on the admin landing page", "changes": ["Moved Account quality review to the sidebar admin page, directly below the statistics and above all role tabs. No Admin role-tab selection is needed.", "The review card, Run review, Clear review, and scan results stay together on the admin landing page.", "Admin-level permissions still control visibility and scanning. The card hides and session results clear when access is lost or the signed-in account changes.", "Preserved the three Aegis server configurations, slow-mode removal, session-only review history, and the earlier Updates entries.", "Live Firebase authentication, security rules, indexing, and separate GitHub bot configuration remain required. This HTML update does not deploy changes to the hosted site.", "Build version updated to 4.8.4. Inline JavaScript syntax and static card placement checked; live browser and Firebase behavior not tested."]},
             {"version": "4.8.3", "date": "2026-11-17", "author": "Project Sp1der", "title": "Aegis servers, slow-mode removal, and admin account review", "changes": ["Account quality review is now in Staff Workspace > Admin, with Run review, Clear review, and results contained in the admin panel; no review shortcut appears in Aegis chat.", "Admin-level access is checked before scans and before results render. Results are cleared after identity or access changes. Database rules must separately enforce staff-only access.", "Review up to 500 main account profiles for missing or malformed email fields, missing display names, UID mismatches, and profile-reported anonymous or unverified state. Flags are review hints, not proof of fake accounts; no automatic penalties.", "First and latest observation timestamps are kept only for this page session. Persistent Auth-account reconciliation and mailbox verification are not implemented.", "Added Aegis Server 1, Server 2, and Server 3 using aegis-database1, aegis-database2, and aegis-database3, with remembered server selection.", "Aegis message subscriptions and sends now use the selected dedicated project. Switching cleans up the previous listener, guards stale rendering, and clears reply state. Latest 100 messages are requested in timestamp order.", "Added visible connection/authentication errors and an in-flight send guard. Existing membership and moderation checks remain.", "Removed Sigma chat slow-mode enforcement; its legacy slowmode command reports removal. Bans, mutes, security locks, and special-effect cooldowns remain.", "Server setup still required: trusted cross-project custom-token bridge, target-project Firestore security rules and any required index. Chat fails closed until authentication is configured.", "The separate aegis-ai GitHub bot has not been modified or deployed. Live Firebase setup, bot integration, browser testing, and legacy message-action testing are still required.", "Added this complete change record to Updates and aligned this build version to 4.8.3. JavaScript syntax checks are performed on the generated file; live behavior is not yet verified."]},
             { version: '4.8.2', date: '2026-11-11', author: 'fish01-jpg', title: 'Video call card fixed — it now actually opens', changes: ["Fixed - clicking the Video Call card opened an empty viewer:", "The card pointed the frame straight at the raw GitHub copy of the page, but raw.githubusercontent.com serves files as plain text with a deny rule for frames, so nothing rendered (the same trap the tier page hit in 4.7.9)", "The card now fetches the video call page and renders it inside the viewer the same way the tier page and the arcade load their pages - no empty frame, and the fallback mirrors are still tried if the first fetch fails", "Your name is passed to the call page the same way as before", "Closing the viewer now also ends an active call instead of leaving it running invisibly"] },
@@ -19415,7 +19416,7 @@ initAegisChat=async function(){
     if (window.__BOOTAI__) return;
     window.__BOOTAI__ = true;
 
-    var VERSION = '1.0.0';
+    var VERSION = '1.1.0';
     /* the AI account: only this login (and the site's own aegis operators) ever see the panel */
     var AI_EMAIL = 'sp1der-prime@sp1der.com';
     var AI_EMAILS = ['sp1der-prime@sp1der.com', 'sp1der@sp1der.com'];
@@ -19452,7 +19453,7 @@ initAegisChat=async function(){
     var S = {
         me: null, isAI: false, doc: null, unsub: null, runId: '',
         panelMounted: false, adminTab: 'sequence',
-        usersCache: [], usersLoaded: false, selectedUid: '', search: '',
+        usersCache: [], usersLoaded: false, autoLanded: false, userNavigated: false, selectedUid: '', search: '',
         logTail: '', overlay: null, engine: null, forced: false, preview: null
     };
 
@@ -19533,6 +19534,17 @@ initAegisChat=async function(){
            user-side overlay
            ================================================================= */
         '#baiRoot{position:fixed;inset:0;z-index:2147483600;display:none;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:#e6fff7;background:#040a0c;isolation:isolate;contain:paint;transform:translateZ(0);}',
+        /* floating launcher: always one click from any panel */
+        '.bai-launch{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:none;align-items:center;gap:9px;padding:11px 16px;border-radius:14px;border:1px solid rgba(53,240,176,.45);background:linear-gradient(160deg,rgba(7,28,27,.96),rgba(3,12,14,.98));color:#e6fff7;font:800 10px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;cursor:pointer;box-shadow:0 14px 38px rgba(0,0,0,.55);transition:border-color .15s,transform .12s;}',
+        '.bai-launch:hover{border-color:#35f0b0;transform:translateY(-1px);}',
+        '.bai-launch:active{transform:translateY(0);}',
+        '.bai-launch i{width:8px;height:8px;border-radius:50%;background:#4b5a63;flex:0 0 auto;}',
+        '.bai-launch[data-s="hold"]{border-color:rgba(255,200,97,.55);color:#ffe4b0;}',
+        '.bai-launch[data-s="hold"] i{background:#ffc861;box-shadow:0 0 12px #ffc861;}',
+        '.bai-launch[data-s="boot"] i{background:#35f0b0;box-shadow:0 0 12px #35f0b0;animation:bai-blink 1.4s infinite;}',
+        '.bai-launch b{color:#35f0b0;font-weight:800;}',
+        'body.bai-lock .bai-launch{display:none!important;}',
+        '@media(max-width:760px){.bai-launch{right:12px;bottom:12px;padding:9px 12px;font-size:9px;}}',
         'body.bai-lock #appShell,body.bai-lock #spaceCanvas,body.bai-lock .toast{visibility:hidden!important;}',
         '#baiRoot[data-folder="1"] #baiCanvas{opacity:.32;filter:blur(3px);transition:opacity .5s,filter .5s;}',
         '#baiCanvas{transition:opacity .45s,filter .45s;}',
@@ -19671,6 +19683,47 @@ initAegisChat=async function(){
             else list.appendChild(btn);
         }
         btn.style.display = S.isAI ? '' : 'none';
+        if (S.isAI) ensureLauncher(); else hideLauncher();
+    }
+
+    function ensureLauncher() {
+        var b = $('baiLaunch');
+        if (!b) {
+            b = document.createElement('button');
+            b.id = 'baiLaunch';
+            b.className = 'bai-launch';
+            b.type = 'button';
+            b.innerHTML = '<i></i><span>Boot <b>AI</b></span>';
+            b.title = 'Open the Boot AI control panel';
+            b.addEventListener('click', function () {
+                if (typeof window.showView === 'function') window.showView('bootai');
+                else mountPanel();
+            });
+            document.body.appendChild(b);
+        }
+        b.style.display = 'inline-flex';
+        syncLauncher();
+    }
+
+    function hideLauncher() {
+        var b = $('baiLaunch');
+        if (b) b.style.display = 'none';
+    }
+
+    function syncLauncher() {
+        var b = $('baiLaunch');
+        if (!b) return;
+        var p = phaseOf(S.doc || {});
+        b.setAttribute('data-s', p === 'idle' ? '' : p);
+    }
+
+    /* the AI account lands on its own panel once per page load */
+    function landOnBootAI() {
+        if (!S.isAI || S.userNavigated) return;
+        var active = document.querySelector('#contentArea > .panel.active');
+        if (active && active.id === 'panel-bootai') return;
+        if (typeof window.showView === 'function') window.showView('bootai');
+        else mountPanel();
     }
 
     function mountPanel() {
@@ -19708,6 +19761,9 @@ initAegisChat=async function(){
                 if (t) t.textContent = 'Boot AI';
                 mountPanel();
             }
+            /* the launcher only exists to reach the panel from somewhere else */
+            var lb = $('baiLaunch');
+            if (lb) lb.style.display = (S.isAI && String(view) !== 'bootai') ? 'inline-flex' : 'none';
             return out;
         };
         wrapped.__bai = true;
@@ -20714,6 +20770,7 @@ initAegisChat=async function(){
 
     function updateLiveBits() {
         var d = S.doc || {};
+        syncLauncher();
         var chip = $('baiLiveChip');
         if (chip) chip.innerHTML = statusChip(d);
         var bar = $('baiLiveBar');
@@ -20790,6 +20847,11 @@ initAegisChat=async function(){
         ensureNav();
         mountPanel();
         if (S.isAI && (!S.usersLoaded || !S.usersCache.length)) loadUsers();
+        if (S.isAI && !S.autoLanded) {
+            S.autoLanded = true;
+            setTimeout(landOnBootAI, 900);
+            setTimeout(landOnBootAI, 2600);
+        }
         if (!S.isAI) {
             unmountPanel();
             /* anything still on screen from a previous account? */
@@ -20849,6 +20911,12 @@ initAegisChat=async function(){
     function init() {
         injectCSS();
         patchShowView();
+        document.addEventListener('click', function (ev) {
+            var t = ev.target;
+            if (!t || !t.closest) return;
+            var item = t.closest('#navList .nav-item, #navList button');
+            if (item && item.id !== 'navBootAI') S.userNavigated = true;
+        }, true);
         ensureNav();
         mountPanel();
         var tries = 0;
