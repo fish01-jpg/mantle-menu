@@ -33,7 +33,7 @@
     var COPY_DEFAULT = ['users', 'system', 'eventConfig', 'communityEvents', 'communityBallots', 'apps', 'clips', 'creditRequests', 'creditOrders', 'duels'];
     var MAX_DOCS = 800;
     var PROBE_MS = 9000;
-    var BEAT_MS = 90000;
+    var BEAT_MS = 180000;
     var AUTO_SECONDS = 12;
 
     function $(id) { return document.getElementById(id); }
@@ -136,6 +136,7 @@
     function stateOf(id) {
         var h = health[id];
         if (!h) return id === activeId() ? 'ok' : 'unknown';
+        if (h.state === 'denied') return 'restricted';
         if (h.state === 'ok') return 'ok';
         /* a bad state from yesterday's quota day is not today's problem */
         try {
@@ -145,34 +146,93 @@
         if (nowMs() - h.at > 30 * 60000 && h.state !== 'denied') return 'unknown';
         return h.state;
     }
-    var STATE_TEXT = { ok: 'Ready', full: 'At its daily limit', denied: 'Rules blocked us', offline: 'Not reachable', error: 'Erroring', unknown: 'Not tested yet' };
-    var STATE_CLASS = { ok: 'ok', full: 'bad', denied: 'bad', offline: 'bad', error: 'bad', unknown: 'idle' };
+    var STATE_TEXT = { ok: 'Ready', slow: 'Answering slowly', full: 'At its daily limit', restricted: 'Signed-in rules needed', denied: 'Signed-in rules needed', offline: 'No answer', error: 'Erroring', unknown: 'Not tested yet' };
+    var STATE_CLASS = { ok: 'ok', slow: 'warn', full: 'bad', restricted: 'warn', denied: 'warn', offline: 'warn', error: 'warn', unknown: 'idle' };
+    var STATE_BAD = { full: 1 };
 
-    /* ---------- probing ---------- */
+    /* ---------- probing ----------
+       A server is only "failed" when it really is. The check reads exactly what
+       the app reads at boot - this account's profile document - and falls back
+       to other reads before calling anything broken. A single refused read on a
+       collection this browser may not touch (system state, admin lists) used to
+       paint every server red, which was wrong. */
+    function probeOnce(d) {
+        var t0 = nowMs();
+        var uid = '';
+        try { uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) || ''; } catch (e) { uid = ''; }
+        var steps = [];
+        if (uid) steps.push(function () { return withTimeout(d.collection('users').doc(uid).get({ source: 'server' }), 7000); });
+        steps.push(function () { return withTimeout(d.collection('users').limit(1).get({ source: 'server' }), 7000); });
+        steps.push(function () { return withTimeout(d.collection(BROADCAST[0]).doc(BROADCAST[1]).get({ source: 'server' }), 7000); });
+        var result = { state: 'offline', ms: 0, code: '' };
+        var chain = Promise.resolve(false);
+        steps.forEach(function (step) {
+            chain = chain.then(function (done) {
+                if (done) return true;
+                return step().then(function () {
+                    result.state = 'ok';
+                    result.ms = nowMs() - t0;
+                    return true;
+                }, function (e) {
+                    var st = classify(e);
+                    result.code = String((e && e.code) || (e && e.message) || '');
+                    if (st === 'full') { result.state = 'full'; result.ms = nowMs() - t0; return true; }
+                    if (st === 'offline') { if (result.state !== 'restricted') result.state = 'offline'; return false; }
+                    /* permission-denied or anything else: try the next read */
+                    if (result.state !== 'full') result.state = 'restricted';
+                    return false;
+                });
+            });
+        });
+        return chain.then(function () {
+            if (result.state === 'ok') {
+                var ms = result.ms;
+                if (ms > 2500) result.state = 'slow';
+            }
+            if (result.state === 'ok' || result.state === 'slow') result.code = '';
+            return result;
+        });
+    }
+
     function probe(id) {
         var d = dbFor(id);
         if (!d) return Promise.resolve({ state: 'offline', ms: 0 });
-        var t0 = nowMs();
-        var tRef = d.collection(BROADCAST[0]).doc(BROADCAST[1]);
-        /* a single server-side read: cheap, and it cannot be answered from the
-           local cache, so it tells us whether this project really answers */
-        return withTimeout(tRef.get({ source: 'server' }), PROBE_MS)
-            .then(function () {
-                var ms = nowMs() - t0;
-                health[id] = { state: 'ok', code: '', at: nowMs(), ms: ms };
-                saveHealth();
-                return { state: 'ok', ms: ms };
-            })
-            .catch(function (e) {
-                var st = classify(e);
-                health[id] = { state: st, code: String((e && e.code) || (e && e.message) || ''), at: nowMs(), ms: nowMs() - t0 };
-                saveHealth();
-                return { state: st, code: String((e && e.code) || ''), ms: nowMs() - t0 };
-            });
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            health[id] = { state: 'offline', code: 'device offline', at: nowMs(), ms: 0 };
+            saveHealth();
+            return Promise.resolve({ state: 'offline', ms: 0 });
+        }
+        return probeOnce(d).then(function (r) {
+            /* one retry before we blame the server - a dropped request happens */
+            if (r.state !== 'ok' && r.state !== 'full') {
+                return new Promise(function (res) { setTimeout(res, 500); })
+                    .then(function () { return probeOnce(d); })
+                    .then(function (r2) { return r2.state === 'ok' ? r2 : (r.state === 'restricted' ? r : r2); });
+            }
+            return r;
+        }).then(function (r) {
+            health[id] = { state: r.state, code: r.code || '', at: nowMs(), ms: r.ms || 0 };
+            saveHealth();
+            return r;
+        });
     }
+
+    /* one at a time: seven parallel forced reads on seven projects is what made
+       the page feel sticky while the panel was open */
     function probeAll() {
         var list = registry().filter(function (s) { return s.kind === 'data'; });
-        return Promise.all(list.map(function (s) { return probe(s.id); })).then(function () { paintPanelList(); paintPill(); });
+        var i = 0;
+        return new Promise(function (resolve) {
+            function step() {
+                if (i >= list.length) { paintPanelList(); paintPill(); return resolve(); }
+                var s = list[i++];
+                probe(s.id).then(function () {
+                    paintPanelList();
+                    setTimeout(step, 120);
+                });
+            }
+            step();
+        });
     }
 
     /* ---------- copying data across ---------- */
@@ -222,7 +282,8 @@
         showProgress(true, 'Checking ' + labelFor(id) + '…');
         logLine('Probe ' + labelFor(id));
         return probe(id).then(function (r) {
-            if (r.state !== 'ok' && !opts.force) {
+            if (r.state === 'restricted') logLine('This browser may not read ' + labelFor(id) + ' directly; the copy will show.');
+            if (r.state !== 'ok' && r.state !== 'slow' && r.state !== 'restricted' && !opts.force) {
                 var go = false;
                 try {
                     go = window.confirm(labelFor(id) + ' did not answer its test (' + (STATE_TEXT[r.state] || r.state) + ').\n\nMove the site there anyway? Do this only if you know the server is fine.');
@@ -377,6 +438,7 @@
             '.srv-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;background:#6f6590;}',
             '.srv-dot.ok{background:#28e0a0;box-shadow:0 0 8px rgba(40,224,160,.7);}',
             '.srv-dot.bad{background:#ff4444;box-shadow:0 0 8px rgba(255,68,68,.7);}',
+            '.srv-dot.warn{background:#ffb020;box-shadow:0 0 8px rgba(255,176,32,.6);}',
             '.srv-dot.idle{background:#6f6590;}',
             '.srv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;}',
             '.srv-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px;display:flex;flex-direction:column;gap:8px;}',
@@ -428,8 +490,18 @@
         return p;
     }
 
-    function paintPanelList() {
+    function ago(t) {
+        var secs = Math.max(0, Math.round((nowMs() - t) / 1000));
+        if (secs < 60) return secs + 's ago';
+        if (secs < 3600) return Math.round(secs / 60) + 'm ago';
+        return Math.round(secs / 3600) + 'h ago';
+    }
+
+    var paintAt = 0;
+    function paintPanelList(force) {
         var grid = $('srvGrid'); if (!grid) return;
+        if (!force && nowMs() - paintAt < 500) return;
+        paintAt = nowMs();
         var list = registry();
         var act = activeId();
         var chatIdx = 0;
@@ -449,7 +521,11 @@
             if (s.kind === 'chat' && s.id === 'msg' + (chatIdx + 1)) tags.appendChild(el('span', 'srv-tag chat', 'chat active'));
             card.appendChild(tags);
             card.appendChild(el('div', 'srv-proj', s.project || ''));
-            card.appendChild(el('div', 'srv-note', (STATE_TEXT[st] || st) + (health[s.id] && health[s.id].ms ? ' · ' + health[s.id].ms + ' ms' : '')));
+            var hh = health[s.id] || {};
+            var note = STATE_TEXT[st] || st;
+            if ((st === 'ok' || st === 'slow') && hh.ms) note += ' · ' + hh.ms + ' ms';
+            if (hh.at) note += ' · checked ' + ago(hh.at);
+            card.appendChild(el('div', 'srv-note', note));
             var acts = el('div', 'srv-actions');
             var moveBtn = el('button', 'srv-btn primary', s.id === act ? 'Site is here' : 'Move site data here');
             moveBtn.disabled = s.id === act;
@@ -515,7 +591,7 @@
         paintPanelList();
         paintPill();
         ensureConsoleEntry();
-        if (!open._probed) { open._probed = true; setTimeout(function () { probeAll(); }, 400); }
+        if (!open._probed) { open._probed = true; setTimeout(function () { probe(activeId()); }, 300); }
     }
 
     function isPrimeConsole() {
@@ -554,8 +630,19 @@
     }
 
     /* ---------- watching the active server ---------- */
+    function checkBroadcast(id) {
+        var d = dbFor(id); if (!d) return;
+        withTimeout(d.collection(BROADCAST[0]).doc(BROADCAST[1]).get({ source: 'server' }), 10000)
+            .then(function (snap) {
+                var data = snap && snap.exists ? snap.data() : null;
+                if (data && data.dataServer && data.dataServer !== id && data.at && nowMs() - data.at < 24 * 3600 * 1000) {
+                    offerFollow(data.dataServer);
+                }
+            }).catch(function () {});
+    }
+
     function watch() {
-        /* the site's own limit popups name the server that failed — record it */
+        /* the site's own limit popups name the server that failed - record it */
         ['openWriteLimitModal', 'openReadLimitModal'].forEach(function (name) {
             var orig = window[name];
             if (typeof orig !== 'function' || orig._srvWrapped) return;
@@ -574,26 +661,16 @@
             var code = String((r && r.code) || '').toLowerCase();
             if (/resource-exhausted/.test(code)) maybeAutoMove(r.code);
         });
+        /* one quiet check every three minutes, on the server actually in use only */
         setInterval(function () {
             if (document.hidden) return;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
             var id = activeId();
-            var d = dbFor(id);
-            if (!d) return;
-            withTimeout(d.collection(BROADCAST[0]).doc(BROADCAST[1]).get({ source: 'server' }), 12000)
-                .then(function (snap) {
-                    health[id] = { state: 'ok', code: '', at: nowMs() };
-                    saveHealth(); paintPill();
-                    var data = snap && snap.exists ? snap.data() : null;
-                    if (data && data.dataServer && data.dataServer !== id && data.at && nowMs() - data.at < 24 * 3600 * 1000) {
-                        offerFollow(data.dataServer);
-                    }
-                })
-                .catch(function (e) {
-                    var st = classify(e);
-                    health[id] = { state: st, code: String((e && e.code) || ''), at: nowMs() };
-                    saveHealth(); paintPill(); paintPanelList();
-                    if (st === 'full' || st === 'offline') maybeAutoMove((e && e.code) || '');
-                });
+            probe(id).then(function (r) {
+                paintPill(); paintPanelList();
+                if (r.state === 'full') maybeAutoMove('resource-exhausted');
+                else if (r.state === 'ok' || r.state === 'slow') checkBroadcast(id);
+            });
         }, BEAT_MS);
     }
 
@@ -622,7 +699,7 @@
     function boot() {
         styles();
         /* build the panel up front so showView('servers') always has somewhere to land */
-        try { panelHost(); paintPanelList(); } catch (e) {}
+        try { panelHost(); } catch (e) {}
         try { paintPill(); } catch (e) {}
         var tries = 0;
         var t = setInterval(function () {

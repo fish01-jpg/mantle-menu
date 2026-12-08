@@ -2,7 +2,7 @@
 <html lang="en"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Project Sp1der — 5.5.0 + Aegis Prime 5.2.2</title>
+    <title>Project Sp1der — 5.5.1 + Aegis Prime 5.2.2</title>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
@@ -2587,7 +2587,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                 <div class="topbar-spacer"></div>
                 <button class="topbar-btn" id="updateProgressBtn" onclick="openUpdateModal()" style="display:none" title="View latest update notes" aria-label="View latest update notes">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"></path></svg>
-                    <span id="updateProgressText">v5.5.0</span>
+                    <span id="updateProgressText">v5.5.1</span>
                 </button>
                 <button class="topbar-btn" id="notifBellBtn" onclick="Sp1derIndicators.toggleBell()" title="Notifications" aria-label="Notifications" aria-haspopup="true">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 7.36 6 9.92 6 13v5l-2 2v1h16v-1l-2-2z"></path></svg>
@@ -3468,7 +3468,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
     <!-- UPDATE PROGRESS MODAL -->
     <div class="modal-overlay" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
         <div class="modal-card">
-            <h2 id="updateModalTitle" style="text-align:center;">Version 5.5.0 Update Notes</h2>
+            <h2 id="updateModalTitle" style="text-align:center;">Version 5.5.1 Update Notes</h2>
             <div class="update-status-text" id="updateStatusText">Checking for updates...</div>
             <div class="update-progress-bar"><div class="update-progress-fill" id="updateProgressFill"></div></div>
             <div id="updateDetails" style="font-size:0.78rem;color:var(--text-dim);line-height:1.6;margin-top:12px;"></div>
@@ -3730,7 +3730,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.5.0';
+        const APP_VERSION = '5.5.1';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -9927,6 +9927,7 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            {"version": "5.5.1", "date": "2026-12-08", "author": "Perplexity", "title": "Server Control \u2014 every server read as failed, and the site felt slow", "changes": ["The problem: all seven servers showed as failing even when nothing was wrong with them, and the page felt laggy whenever Server Control was open.", "The cause: the health check asked every project for an admin-only document (`system/serverControl`). Security rules refuse that read for normal accounts on all of the projects, so every server was painted red for the same wrong reason - a read we were never allowed to make, not a server that was down.", "The check now reads what the app itself reads - your own profile document - and falls back to a public read before it calls anything broken. One refused admin read no longer means 'failed'.", "Softer states: Ready, Answering slowly (slow but working, amber), Signed-in rules needed (amber, not red), At its daily limit (red - the only state that actually needs action) and No answer (the device or network is offline).", "One retry, half a second later, before a server is blamed for a single dropped request.", "Load fix: servers are checked one at a time instead of seven in parallel, opening the panel checks only the server the site is on, and the quiet background check moved from every 90 seconds to every three minutes and skips while the tab is hidden or the device is offline. That parallel read burst was what made the page sticky.", "Each card now shows its latency and when it was last checked, and the topbar pill stays neutral instead of turning red for anything that is not a real limit.", "Moving the site no longer asks you to confirm a move just because this browser could not read a server - only a full or silent server asks, since a full server is the only one that cannot take the data."]},
             {"version": "5.5.0", "date": "2026-12-08", "author": "Perplexity", "title": "Server Control \u2014 move the whole site to another server when one fills up", "changes": ["The problem: chat already spread over five message servers and switched away from a full one, but every account's profile, fishcoins, ranks, settings, events and duels lived on a single project. When that one hit its daily read or write limit the whole site stopped working.", "Server Control panel (new Servers tab, plus a Servers chip in the Prime Console): every backend project is listed with its current state, its latency and a Test button, so it is obvious which one is failing before users notice.", "One-click site move: pick a server and the site's data moves there. Accounts, settings, events, duels and clips are copied across first, then the page reloads onto that server. Profiles, coins and ranks come with you.", "The data layer is now a router: every collection call asks which server this device should use, so nothing else in the app had to change and no feature was removed.", "Automatic move: when the active server reports it is at its daily limit, a countdown offers to move the site to the next healthy server. Cancelling stays put, and the countdown only ever fires on a real limit, never on a dropped connection.", "Everyone else follows: a switch is announced in Firestore, so other devices get a one-click banner to join the same server instead of sitting on a dead one.", "Topbar pill: the active server and its state are always visible, and clicking it opens Server Control.", "What does not move: sign-in. Firebase accounts belong to the account project, so passwords still authenticate there. Chat keeps its own five message servers and its own selector, and conversations stored on another server are never touched by a data move."]},
             {"version": "5.4.1", "date": "2026-12-08", "author": "Perplexity", "title": "Your sp1der-5 additions merged into 5.4.0, nothing dropped", "changes": ["Merge: your sp1der-5 file is folded into the running 5.4.0 code line for line, so the arcade, the Boot AI console and the duel economy all still work. Nothing was removed; every replaced line was replaced with its own superset.", "Clips: the Clips panel is in, with the search box, the filters, the card grid and the full-screen viewer with the chat overlay.", "Early Access: its sidebar button and panel are back in both copies, and index.html no longer draws the button twice.", "Active Users: each row now shows phone or desktop, the connection type and how long the session has been running, and the presence record now stores device, network and session start so a reload keeps them accurate.", "Messages: the feed asks Firestore for the newest messages first and falls back to the unordered query on its own if that index has not been deployed yet, instead of showing an error.", "Aegis worker: a new message that mentions Aegis is handed to the Aegis worker endpoint with only the project id and the message id, once per message.", "Sidebar: Fishes Arcade sits directly under Resources so the two arcade entries read as a pair."]},
             {"version": "5.4.0", "date": "2026-12-07", "author": "Perplexity", "title": "Fishes Arcade tab, fishcoin duels and a wins leaderboard", "changes": ["Fishes Arcade:", "Fishes Arcade is its own tab in the sidebar now, with the fishcoin balance, the duel table and the leaderboard in one place.", "Every account starts with 5 fishcoins. You earn 1 more for every 10 minutes you are active on sp1der, taken from the same activity timer the arcade already kept, and the balance shows how far you are from the next coin.", "Duels: stake coins on an open challenge or send one straight to a member, and a random minigame is rolled \u2014 tic tac toe, reflex or last pick.", "The winner takes both stakes. A draw returns them. Everybody sits out for 10 minutes after a duel ends.", "Stakes are held by the database until the game settles, so nobody can back out mid-duel, and the settle only touches the two wallets involved.", "New wins leaderboard, live duel table, incoming challenge badge and a withdraw button that returns your coins.", "The full Fishes Arcade game collection still opens from the same place, from the new button in the tab."]},
@@ -22834,7 +22835,7 @@ initAegisChat=async function(){
     var COPY_DEFAULT = ['users', 'system', 'eventConfig', 'communityEvents', 'communityBallots', 'apps', 'clips', 'creditRequests', 'creditOrders', 'duels'];
     var MAX_DOCS = 800;
     var PROBE_MS = 9000;
-    var BEAT_MS = 90000;
+    var BEAT_MS = 180000;
     var AUTO_SECONDS = 12;
 
     function $(id) { return document.getElementById(id); }
@@ -22937,6 +22938,7 @@ initAegisChat=async function(){
     function stateOf(id) {
         var h = health[id];
         if (!h) return id === activeId() ? 'ok' : 'unknown';
+        if (h.state === 'denied') return 'restricted';
         if (h.state === 'ok') return 'ok';
         /* a bad state from yesterday's quota day is not today's problem */
         try {
@@ -22946,34 +22948,93 @@ initAegisChat=async function(){
         if (nowMs() - h.at > 30 * 60000 && h.state !== 'denied') return 'unknown';
         return h.state;
     }
-    var STATE_TEXT = { ok: 'Ready', full: 'At its daily limit', denied: 'Rules blocked us', offline: 'Not reachable', error: 'Erroring', unknown: 'Not tested yet' };
-    var STATE_CLASS = { ok: 'ok', full: 'bad', denied: 'bad', offline: 'bad', error: 'bad', unknown: 'idle' };
+    var STATE_TEXT = { ok: 'Ready', slow: 'Answering slowly', full: 'At its daily limit', restricted: 'Signed-in rules needed', denied: 'Signed-in rules needed', offline: 'No answer', error: 'Erroring', unknown: 'Not tested yet' };
+    var STATE_CLASS = { ok: 'ok', slow: 'warn', full: 'bad', restricted: 'warn', denied: 'warn', offline: 'warn', error: 'warn', unknown: 'idle' };
+    var STATE_BAD = { full: 1 };
 
-    /* ---------- probing ---------- */
+    /* ---------- probing ----------
+       A server is only "failed" when it really is. The check reads exactly what
+       the app reads at boot - this account's profile document - and falls back
+       to other reads before calling anything broken. A single refused read on a
+       collection this browser may not touch (system state, admin lists) used to
+       paint every server red, which was wrong. */
+    function probeOnce(d) {
+        var t0 = nowMs();
+        var uid = '';
+        try { uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) || ''; } catch (e) { uid = ''; }
+        var steps = [];
+        if (uid) steps.push(function () { return withTimeout(d.collection('users').doc(uid).get({ source: 'server' }), 7000); });
+        steps.push(function () { return withTimeout(d.collection('users').limit(1).get({ source: 'server' }), 7000); });
+        steps.push(function () { return withTimeout(d.collection(BROADCAST[0]).doc(BROADCAST[1]).get({ source: 'server' }), 7000); });
+        var result = { state: 'offline', ms: 0, code: '' };
+        var chain = Promise.resolve(false);
+        steps.forEach(function (step) {
+            chain = chain.then(function (done) {
+                if (done) return true;
+                return step().then(function () {
+                    result.state = 'ok';
+                    result.ms = nowMs() - t0;
+                    return true;
+                }, function (e) {
+                    var st = classify(e);
+                    result.code = String((e && e.code) || (e && e.message) || '');
+                    if (st === 'full') { result.state = 'full'; result.ms = nowMs() - t0; return true; }
+                    if (st === 'offline') { if (result.state !== 'restricted') result.state = 'offline'; return false; }
+                    /* permission-denied or anything else: try the next read */
+                    if (result.state !== 'full') result.state = 'restricted';
+                    return false;
+                });
+            });
+        });
+        return chain.then(function () {
+            if (result.state === 'ok') {
+                var ms = result.ms;
+                if (ms > 2500) result.state = 'slow';
+            }
+            if (result.state === 'ok' || result.state === 'slow') result.code = '';
+            return result;
+        });
+    }
+
     function probe(id) {
         var d = dbFor(id);
         if (!d) return Promise.resolve({ state: 'offline', ms: 0 });
-        var t0 = nowMs();
-        var tRef = d.collection(BROADCAST[0]).doc(BROADCAST[1]);
-        /* a single server-side read: cheap, and it cannot be answered from the
-           local cache, so it tells us whether this project really answers */
-        return withTimeout(tRef.get({ source: 'server' }), PROBE_MS)
-            .then(function () {
-                var ms = nowMs() - t0;
-                health[id] = { state: 'ok', code: '', at: nowMs(), ms: ms };
-                saveHealth();
-                return { state: 'ok', ms: ms };
-            })
-            .catch(function (e) {
-                var st = classify(e);
-                health[id] = { state: st, code: String((e && e.code) || (e && e.message) || ''), at: nowMs(), ms: nowMs() - t0 };
-                saveHealth();
-                return { state: st, code: String((e && e.code) || ''), ms: nowMs() - t0 };
-            });
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            health[id] = { state: 'offline', code: 'device offline', at: nowMs(), ms: 0 };
+            saveHealth();
+            return Promise.resolve({ state: 'offline', ms: 0 });
+        }
+        return probeOnce(d).then(function (r) {
+            /* one retry before we blame the server - a dropped request happens */
+            if (r.state !== 'ok' && r.state !== 'full') {
+                return new Promise(function (res) { setTimeout(res, 500); })
+                    .then(function () { return probeOnce(d); })
+                    .then(function (r2) { return r2.state === 'ok' ? r2 : (r.state === 'restricted' ? r : r2); });
+            }
+            return r;
+        }).then(function (r) {
+            health[id] = { state: r.state, code: r.code || '', at: nowMs(), ms: r.ms || 0 };
+            saveHealth();
+            return r;
+        });
     }
+
+    /* one at a time: seven parallel forced reads on seven projects is what made
+       the page feel sticky while the panel was open */
     function probeAll() {
         var list = registry().filter(function (s) { return s.kind === 'data'; });
-        return Promise.all(list.map(function (s) { return probe(s.id); })).then(function () { paintPanelList(); paintPill(); });
+        var i = 0;
+        return new Promise(function (resolve) {
+            function step() {
+                if (i >= list.length) { paintPanelList(); paintPill(); return resolve(); }
+                var s = list[i++];
+                probe(s.id).then(function () {
+                    paintPanelList();
+                    setTimeout(step, 120);
+                });
+            }
+            step();
+        });
     }
 
     /* ---------- copying data across ---------- */
@@ -23023,7 +23084,8 @@ initAegisChat=async function(){
         showProgress(true, 'Checking ' + labelFor(id) + '…');
         logLine('Probe ' + labelFor(id));
         return probe(id).then(function (r) {
-            if (r.state !== 'ok' && !opts.force) {
+            if (r.state === 'restricted') logLine('This browser may not read ' + labelFor(id) + ' directly; the copy will show.');
+            if (r.state !== 'ok' && r.state !== 'slow' && r.state !== 'restricted' && !opts.force) {
                 var go = false;
                 try {
                     go = window.confirm(labelFor(id) + ' did not answer its test (' + (STATE_TEXT[r.state] || r.state) + ').\n\nMove the site there anyway? Do this only if you know the server is fine.');
@@ -23178,6 +23240,7 @@ initAegisChat=async function(){
             '.srv-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;background:#6f6590;}',
             '.srv-dot.ok{background:#28e0a0;box-shadow:0 0 8px rgba(40,224,160,.7);}',
             '.srv-dot.bad{background:#ff4444;box-shadow:0 0 8px rgba(255,68,68,.7);}',
+            '.srv-dot.warn{background:#ffb020;box-shadow:0 0 8px rgba(255,176,32,.6);}',
             '.srv-dot.idle{background:#6f6590;}',
             '.srv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;}',
             '.srv-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px;display:flex;flex-direction:column;gap:8px;}',
@@ -23229,8 +23292,18 @@ initAegisChat=async function(){
         return p;
     }
 
-    function paintPanelList() {
+    function ago(t) {
+        var secs = Math.max(0, Math.round((nowMs() - t) / 1000));
+        if (secs < 60) return secs + 's ago';
+        if (secs < 3600) return Math.round(secs / 60) + 'm ago';
+        return Math.round(secs / 3600) + 'h ago';
+    }
+
+    var paintAt = 0;
+    function paintPanelList(force) {
         var grid = $('srvGrid'); if (!grid) return;
+        if (!force && nowMs() - paintAt < 500) return;
+        paintAt = nowMs();
         var list = registry();
         var act = activeId();
         var chatIdx = 0;
@@ -23250,7 +23323,11 @@ initAegisChat=async function(){
             if (s.kind === 'chat' && s.id === 'msg' + (chatIdx + 1)) tags.appendChild(el('span', 'srv-tag chat', 'chat active'));
             card.appendChild(tags);
             card.appendChild(el('div', 'srv-proj', s.project || ''));
-            card.appendChild(el('div', 'srv-note', (STATE_TEXT[st] || st) + (health[s.id] && health[s.id].ms ? ' · ' + health[s.id].ms + ' ms' : '')));
+            var hh = health[s.id] || {};
+            var note = STATE_TEXT[st] || st;
+            if ((st === 'ok' || st === 'slow') && hh.ms) note += ' · ' + hh.ms + ' ms';
+            if (hh.at) note += ' · checked ' + ago(hh.at);
+            card.appendChild(el('div', 'srv-note', note));
             var acts = el('div', 'srv-actions');
             var moveBtn = el('button', 'srv-btn primary', s.id === act ? 'Site is here' : 'Move site data here');
             moveBtn.disabled = s.id === act;
@@ -23316,7 +23393,7 @@ initAegisChat=async function(){
         paintPanelList();
         paintPill();
         ensureConsoleEntry();
-        if (!open._probed) { open._probed = true; setTimeout(function () { probeAll(); }, 400); }
+        if (!open._probed) { open._probed = true; setTimeout(function () { probe(activeId()); }, 300); }
     }
 
     function isPrimeConsole() {
@@ -23355,8 +23432,19 @@ initAegisChat=async function(){
     }
 
     /* ---------- watching the active server ---------- */
+    function checkBroadcast(id) {
+        var d = dbFor(id); if (!d) return;
+        withTimeout(d.collection(BROADCAST[0]).doc(BROADCAST[1]).get({ source: 'server' }), 10000)
+            .then(function (snap) {
+                var data = snap && snap.exists ? snap.data() : null;
+                if (data && data.dataServer && data.dataServer !== id && data.at && nowMs() - data.at < 24 * 3600 * 1000) {
+                    offerFollow(data.dataServer);
+                }
+            }).catch(function () {});
+    }
+
     function watch() {
-        /* the site's own limit popups name the server that failed — record it */
+        /* the site's own limit popups name the server that failed - record it */
         ['openWriteLimitModal', 'openReadLimitModal'].forEach(function (name) {
             var orig = window[name];
             if (typeof orig !== 'function' || orig._srvWrapped) return;
@@ -23375,26 +23463,16 @@ initAegisChat=async function(){
             var code = String((r && r.code) || '').toLowerCase();
             if (/resource-exhausted/.test(code)) maybeAutoMove(r.code);
         });
+        /* one quiet check every three minutes, on the server actually in use only */
         setInterval(function () {
             if (document.hidden) return;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
             var id = activeId();
-            var d = dbFor(id);
-            if (!d) return;
-            withTimeout(d.collection(BROADCAST[0]).doc(BROADCAST[1]).get({ source: 'server' }), 12000)
-                .then(function (snap) {
-                    health[id] = { state: 'ok', code: '', at: nowMs() };
-                    saveHealth(); paintPill();
-                    var data = snap && snap.exists ? snap.data() : null;
-                    if (data && data.dataServer && data.dataServer !== id && data.at && nowMs() - data.at < 24 * 3600 * 1000) {
-                        offerFollow(data.dataServer);
-                    }
-                })
-                .catch(function (e) {
-                    var st = classify(e);
-                    health[id] = { state: st, code: String((e && e.code) || ''), at: nowMs() };
-                    saveHealth(); paintPill(); paintPanelList();
-                    if (st === 'full' || st === 'offline') maybeAutoMove((e && e.code) || '');
-                });
+            probe(id).then(function (r) {
+                paintPill(); paintPanelList();
+                if (r.state === 'full') maybeAutoMove('resource-exhausted');
+                else if (r.state === 'ok' || r.state === 'slow') checkBroadcast(id);
+            });
         }, BEAT_MS);
     }
 
@@ -23423,7 +23501,7 @@ initAegisChat=async function(){
     function boot() {
         styles();
         /* build the panel up front so showView('servers') always has somewhere to land */
-        try { panelHost(); paintPanelList(); } catch (e) {}
+        try { panelHost(); } catch (e) {}
         try { paintPill(); } catch (e) {}
         var tries = 0;
         var t = setInterval(function () {
