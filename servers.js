@@ -31,7 +31,7 @@
     var LS_OK = 'sp1der_data_server_ok';
     var LS_FOLLOW_SKIP = 'sp1der_server_follow_skip';
     var BROADCAST = ['system', 'serverControl'];
-    var COPY_DEFAULT = ['users', 'system', 'eventConfig', 'communityEvents', 'communityBallots', 'apps', 'clips', 'creditRequests', 'creditOrders', 'duels'];
+    var COPY_DEFAULT = ['users', 'presence', 'tierRoster', 'tierClaims', 'globalNotifs', 'system', 'eventConfig', 'communityEvents', 'communityBallots', 'apps', 'clips', 'creditRequests', 'creditOrders', 'duels'];
     var MAX_DOCS = 800;
     var MY_MAX = 300;
     /* what travels with a single person: their own records, plus the small shared
@@ -397,13 +397,18 @@
             }
             if (opts.mine) {
                 logLine('Copying your data…');
-                return copyMine(activeId(), id, logLine).then(function (res) {
+                /* v5.5.4: read the ACCOUNT SERVER's copy, never a half-populated server that
+                   may only hold reset profiles. */
+                return copyMine('main', id, logLine).then(function (res) {
                     logLine('Copied ' + res.copied + ' of your document(s).');
                     return confirmTarget(id, opts, res);
                 });
             }
             logLine('Copying accounts and settings…');
-            return copyData(activeId(), id, logLine).then(function (res) {
+            /* v5.5.4: a whole-site move reads the account server, the only authoritative
+                   copy. Reading the current server could push blank profiles onto a
+                   healthy one. */
+            return copyData('main', id, logLine).then(function (res) {
                 logLine('Copied ' + res.copied + ' document(s).');
                 if (res.skipped.length) logLine('Partial: ' + res.skipped.join(', '));
                 return confirmTarget(id, opts, res);
