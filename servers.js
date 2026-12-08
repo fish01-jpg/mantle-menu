@@ -32,6 +32,20 @@
     var BROADCAST = ['system', 'serverControl'];
     var COPY_DEFAULT = ['users', 'system', 'eventConfig', 'communityEvents', 'communityBallots', 'apps', 'clips', 'creditRequests', 'creditOrders', 'duels'];
     var MAX_DOCS = 800;
+    var MY_MAX = 300;
+    /* what travels with a single person: their own records, plus the small shared
+       config that makes events and apps still appear on the new server */
+    var MY_READS = [
+        { name: 'users', build: function (d, uid) { return d.collection('users').doc(uid); } },
+        { name: 'presence', build: function (d, uid) { return d.collection('presence').doc(uid); } },
+        { name: 'notifications', build: function (d, uid) { return d.collection('notifications').where('uid', '==', uid).limit(MY_MAX); } },
+        { name: 'clips', build: function (d, uid) { return d.collection('clips').where('uploaderUid', '==', uid).limit(MY_MAX); } },
+        { name: 'creditRequests', build: function (d, uid) { return d.collection('creditRequests').where('uid', '==', uid).limit(MY_MAX); } },
+        { name: 'creditOrders', build: function (d, uid) { return d.collection('creditOrders').where('uid', '==', uid).limit(MY_MAX); } },
+        { name: 'duels', build: function (d, uid) { return d.collection('duels').where('host.uid', '==', uid).limit(MY_MAX); } },
+        { name: 'duels', build: function (d, uid) { return d.collection('duels').where('guest.uid', '==', uid).limit(MY_MAX); } }
+    ];
+    var MY_CONFIG = ['eventConfig', 'apps'];
     var PROBE_MS = 9000;
     var BEAT_MS = 180000;
     var AUTO_SECONDS = 12;
@@ -114,6 +128,27 @@
         return { id: id, name: id, project: '', kind: 'data', note: '' };
     }
     function labelFor(id) { return entryFor(id).name; }
+
+    /* owner, developer, the Aegis/prime account and the fixed owner emails may move
+       the whole site. Everyone else may move only their own data. */
+    var STAFF_ROLES = { owner: 1, developer: 1, dev: 1, administrator: 1, admin: 1, aegis: 1, 'aegis-prime': 1, prime: 1 };
+    var STAFF_EMAILS = ['sp1der@sp1der.com', 'sp1der-prime@sp1der.com', 'allison.bennett2@outlook.com', 'redfish@arcanestaff.net', 'sbw7711@edmondschools.net'];
+    function myEmail() { try { return String((currentUser && currentUser.email) || '').toLowerCase(); } catch (e) { return ''; } }
+    function myUid() { try { return String((currentUser && currentUser.uid) || ''); } catch (e) { return ''; } }
+    function myRole() {
+        var r = '';
+        try { r = String((userProfile && (userProfile.role || userProfile.originalRole)) || '').toLowerCase(); } catch (e) { r = ''; }
+        if (!r) { try { r = String((window.userProfile && (window.userProfile.role || window.userProfile.originalRole)) || '').toLowerCase(); } catch (e) { r = ''; } }
+        if (!r) { try { if (typeof getRole === 'function') r = String(getRole() || '').toLowerCase(); } catch (e) { r = ''; } }
+        return r;
+    }
+    function isStaff() {
+        try { if (isPrimeConsole()) return true; } catch (e) {}
+        try { if (window.isAegisUser && window.isAegisUser()) return true; } catch (e) {}
+        if (STAFF_ROLES[myRole()]) return true;
+        try { if (window.isOwnerEmail && currentUser && window.isOwnerEmail(currentUser.email)) return true; } catch (e) {}
+        return STAFF_EMAILS.indexOf(myEmail()) !== -1;
+    }
 
     /* ---------- health memory ---------- */
     var health = (function () {
@@ -271,6 +306,61 @@
         });
     }
 
+    function codeOf(e) { return String((e && (e.code || e.message)) || 'failed'); }
+
+    /* write one read result into the target project, in batches of 400 */
+    function writeDocs(to, name, docs, log) {
+        if (!docs.length) return Promise.resolve(0);
+        var chunks = [];
+        for (var i = 0; i < docs.length; i += 400) chunks.push(docs.slice(i, i + 400));
+        return chunks.reduce(function (p, chunk) {
+            return p.then(function () {
+                var batch = to.batch();
+                chunk.forEach(function (doc) { batch.set(to.collection(name).doc(doc.id), doc.data(), { merge: true }); });
+                return withTimeout(batch.commit(), 20000).then(function () { return chunk.length; }, function () { return 0; });
+            });
+        }, Promise.resolve(0));
+    }
+
+    /* a personal move: this account's documents only, so a normal user never needs
+       permission to touch anybody else's data */
+    function copyMine(fromId, toId, onLog) {
+        var from = dbFor(fromId), to = dbFor(toId), log = onLog || function () {};
+        if (!from || !to) return Promise.reject(new Error('Those servers are not available.'));
+        var uid = myUid();
+        if (!uid) return Promise.reject(new Error('Sign in before moving your data.'));
+        var done = 0, skipped = [];
+        var chain = Promise.resolve();
+        MY_READS.forEach(function (q) {
+            chain = chain.then(function () {
+                var ref;
+                try { ref = q.build(from, uid); } catch (e) { skipped.push(q.name); return; }
+                return withTimeout(ref.get(), 15000).then(function (snap) {
+                    var docs = snap.docs || (snap && snap.exists ? [snap] : []);
+                    if (!docs.length) return;
+                    log('Copying your ' + q.name + ' (' + docs.length + ')');
+                    return writeDocs(to, q.name, docs, log).then(function (n) {
+                        done += n;
+                        if (n < docs.length) skipped.push(q.name + ' (locked)');
+                    });
+                }, function (e) { skipped.push(q.name + ' (' + codeOf(e) + ')'); });
+            });
+        });
+        MY_CONFIG.forEach(function (name) {
+            chain = chain.then(function () {
+                return withTimeout(from.collection(name).limit(60).get(), 12000).then(function (snap) {
+                    var docs = snap.docs || [];
+                    if (!docs.length) return;
+                    return writeDocs(to, name, docs, log).then(function (n) { done += n; }, function () {});
+                }, function () { /* shared config is optional for a personal move */ });
+            });
+        });
+        return chain.then(function () {
+            if (skipped.length) log('Not copied: ' + skipped.join(', '));
+            return { copied: done, skipped: skipped };
+        });
+    }
+
     /* ---------- switching ---------- */
     var busy = false;
     function switchData(id, opts) {
@@ -301,6 +391,13 @@
                 logLine('Skipping the copy — moving without it.');
                 return finalize(id, opts);
             }
+            if (opts.mine) {
+                logLine('Copying your data…');
+                return copyMine(activeId(), id, logLine).then(function (res) {
+                    logLine('Copied ' + res.copied + ' of your document(s).');
+                    return finalize(id, opts);
+                });
+            }
             logLine('Copying accounts and settings…');
             return copyData(activeId(), id, logLine).then(function (res) {
                 logLine('Copied ' + res.copied + ' document(s).');
@@ -322,7 +419,7 @@
         try { if (window.Sp1derDataServer) { window.Sp1derDataServer.id = id; } } catch (e) {}
         var target = dbFor(id);
         try {
-            if (target) {
+            if (target && !opts.mine) {
                 target.collection(BROADCAST[0]).doc(BROADCAST[1]).set({
                     dataServer: id,
                     dataServerName: labelFor(id),
@@ -331,7 +428,7 @@
                 }, { merge: true }).catch(function () {});
             }
         } catch (e) {}
-        logLine('Site data is now on ' + labelFor(id) + '.');
+        logLine((opts.mine ? 'Your data is now on ' : 'Site data is now on ') + labelFor(id) + '.');
         showProgress(true, 'Reloading onto ' + labelFor(id) + '…');
         busy = false;
         setTimeout(function () { try { location.reload(); } catch (e) {} }, opts && opts.auto ? 600 : 1100);
@@ -371,7 +468,7 @@
         if (!next) { banner('Every server looks maxed out right now. A move starts automatically as soon as one recovers.', null); return; }
         var left = AUTO_SECONDS;
         var paint = function () {
-            banner('The account server is ' + (STATE_TEXT[stateOf(cur)] || 'failing').toLowerCase() + '. Moving the whole site to ' + labelFor(next) + ' in ' + left + 's.', { label: 'Cancel', fn: function () { stopAuto(); banner(null); toast('Staying on ' + labelFor(cur) + '.'); } });
+            banner('The server you are on is ' + (STATE_TEXT[stateOf(cur)] || 'failing').toLowerCase() + '. Moving ' + (isStaff() ? 'the whole site' : 'your data') + ' to ' + labelFor(next) + ' in ' + left + 's.', { label: 'Cancel', fn: function () { stopAuto(); banner(null); toast('Staying on ' + labelFor(cur) + '.'); } });
         };
         paint();
         autoTimer = setInterval(function () {
@@ -475,7 +572,9 @@
         p = el('div', 'panel'); p.id = 'panel-servers';
         p.innerHTML = '<div class="panel-scroll">' +
             '<div class="srv-hero">' +
-            '<div><h2>Server Control</h2><div class="srv-sub">Move the whole site to another server when one fills up. Accounts and settings are copied across before the page switches, so profiles, fishcoins and ranks come with you.</div></div>' +
+            '<div><h2>Server Control</h2><div class="srv-sub">' + (isStaff()
+                ? 'Move the whole site to another server when one fills up, or move just your own data. Whatever is copied goes across before the page switches, so profiles, fishcoins and ranks come with you.'
+                : 'Move your own data to another server when the one you are on fills up. Your profile, fishcoins, clips and duels are copied across before the page switches, so you keep everything. The rest of the site stays where the staff put it.') + '</div></div>' +
             '<div class="srv-actions"><button class="srv-btn" id="srvTestAll">Test every server</button><button class="srv-btn" id="srvRefresh">Refresh</button></div>' +
             '</div>' +
             '<div class="srv-grid" id="srvGrid"></div>' +
@@ -527,13 +626,25 @@
             if (hh.at) note += ' · checked ' + ago(hh.at);
             card.appendChild(el('div', 'srv-note', note));
             var acts = el('div', 'srv-actions');
-            var moveBtn = el('button', 'srv-btn primary', s.id === act ? 'Site is here' : 'Move site data here');
-            moveBtn.disabled = s.id === act;
-            moveBtn.onclick = function () {
-                if (!confirm('Move the whole site to ' + s.name + '?\n\nAccounts and settings are copied first, then the page reloads onto that server.')) return;
-                switchData(s.id, { copy: true });
+            var staff = isStaff();
+            var mineBtn = el('button', 'srv-btn' + (staff ? '' : ' primary'), s.id === act ? 'You are here' : 'Move my data here');
+            mineBtn.disabled = s.id === act;
+            mineBtn.title = 'Copies your profile, coins, clips, duels and your own records to ' + s.name + ', then this device uses that server.';
+            mineBtn.onclick = function () {
+                if (!confirm('Move your data to ' + s.name + '?\n\nYour profile, coins, clips, duels and your own records are copied first, then the page reloads onto that server. Everyone else stays where they are.')) return;
+                switchData(s.id, { copy: true, mine: true });
             };
-            acts.appendChild(moveBtn);
+            acts.appendChild(mineBtn);
+            if (staff && s.kind === 'data') {
+                var moveBtn = el('button', 'srv-btn primary', s.id === act ? 'Site is here' : 'Move whole site here');
+                moveBtn.disabled = s.id === act;
+                moveBtn.title = 'Copies every account, setting, event and clip to ' + s.name + ', then reloads the page there.';
+                moveBtn.onclick = function () {
+                    if (!confirm('Move the whole site to ' + s.name + '?\n\nAccounts and settings are copied first, then the page reloads onto that server.')) return;
+                    switchData(s.id, { copy: true });
+                };
+                acts.appendChild(moveBtn);
+            }
             if (s.kind === 'chat') {
                 var chatBtn = el('button', 'srv-btn', s.id === 'msg' + (chatIdx + 1) ? 'Chat is here' : 'Use for chat');
                 chatBtn.disabled = s.id === 'msg' + (chatIdx + 1);
@@ -721,7 +832,7 @@
         installed: true,
         version: VERSION,
         open: open,
-        switchData: switchData,
+        switchData: switchData, copyMine: copyMine, isStaff: isStaff,
         switchChat: switchChat,
         probe: probe,
         probeAll: probeAll,
