@@ -28,6 +28,7 @@
     var LS_DATA = 'sp1der_data_server';
     var LS_AUTO = 'sp1der_server_auto';
     var LS_HEALTH = 'sp1der_server_health_v1';
+    var LS_OK = 'sp1der_data_server_ok';
     var LS_FOLLOW_SKIP = 'sp1der_server_follow_skip';
     var BROADCAST = ['system', 'serverControl'];
     var COPY_DEFAULT = ['users', 'system', 'eventConfig', 'communityEvents', 'communityBallots', 'apps', 'clips', 'creditRequests', 'creditOrders', 'duels'];
@@ -47,6 +48,7 @@
     ];
     var MY_CONFIG = ['eventConfig', 'apps'];
     var PROBE_MS = 9000;
+    var HEALTH_TTL = 10 * 60 * 1000; /* a stored result is a hint, not a verdict */
     var BEAT_MS = 180000;
     var AUTO_SECONDS = 12;
 
@@ -170,6 +172,7 @@
     }
     function stateOf(id) {
         var h = health[id];
+        if (h && h.at && nowMs() - h.at > HEALTH_TTL) { delete health[id]; h = null; saveHealth(); }
         if (!h) return id === activeId() ? 'ok' : 'unknown';
         if (h.state === 'denied') return 'restricted';
         if (h.state === 'ok') return 'ok';
@@ -247,6 +250,7 @@
             return r;
         }).then(function (r) {
             health[id] = { state: r.state, code: r.code || '', at: nowMs(), ms: r.ms || 0 };
+            if (r.state === 'full') health[id].at = nowMs() - (HEALTH_TTL - 60000); /* re-check in a minute */
             saveHealth();
             return r;
         });
@@ -395,14 +399,14 @@
                 logLine('Copying your data…');
                 return copyMine(activeId(), id, logLine).then(function (res) {
                     logLine('Copied ' + res.copied + ' of your document(s).');
-                    return finalize(id, opts);
+                    return confirmTarget(id, opts, res);
                 });
             }
             logLine('Copying accounts and settings…');
             return copyData(activeId(), id, logLine).then(function (res) {
                 logLine('Copied ' + res.copied + ' document(s).');
                 if (res.skipped.length) logLine('Partial: ' + res.skipped.join(', '));
-                return finalize(id, opts);
+                return confirmTarget(id, opts, res);
             });
         }).catch(function (e) {
             showProgress(false);
@@ -413,9 +417,40 @@
         });
     }
 
+    /* Reading the copy back is what keeps a failed move from stranding somebody on
+       an empty project. Nothing switches unless the documents are really there. */
+    function confirmTarget(id, opts, res) {
+        var uid = myUid();
+        var target = dbFor(id);
+        if (!target) { return abortMove('That server is not available in this build.'); }
+        if (!res || !res.copied) {
+            return abortMove('Nothing could be copied, so the site stayed on ' + labelFor(activeId()) + '. Check the connection and try again.');
+        }
+        var check = uid ? target.collection('users').doc(uid).get({ source: 'server' }) : Promise.resolve(null);
+        return withTimeout(check, 12000).then(function (snap) {
+            if (uid && (!snap || !snap.exists)) {
+                return abortMove('Your profile did not arrive on ' + labelFor(id) + ', so the site stayed on ' + labelFor(activeId()) + '. Nothing was lost.');
+            }
+            return finalize(id, opts);
+        }, function () {
+            return abortMove('Could not read back the copy on ' + labelFor(id) + ', so the site stayed on ' + labelFor(activeId()) + '. Nothing was lost.');
+        });
+    }
+
+    function abortMove(message) {
+        showProgress(false);
+        busy = false;
+        logLine(message);
+        toast(message);
+        paintPanelList();
+        paintPill();
+        return false;
+    }
+
     function finalize(id, opts) {
         /* remember the choice for this device, and announce it for everyone else */
         lsSet(LS_DATA, id);
+        lsSet(LS_OK, id); /* proof for the next load that a move really finished here */
         try { if (window.Sp1derDataServer) { window.Sp1derDataServer.id = id; } } catch (e) {}
         var target = dbFor(id);
         try {
@@ -433,6 +468,49 @@
         busy = false;
         setTimeout(function () { try { location.reload(); } catch (e) {} }, opts && opts.auto ? 600 : 1100);
         return true;
+    }
+
+    /* one button that always works: put this device back on the account server */
+    function rescue() {
+        var from = activeId();
+        if (from === 'main') { toast('You are already on the account server.'); return Promise.resolve(false); }
+        busy = false;
+        lsSet(LS_DATA, 'main');
+        lsSet(LS_OK, 'main');
+        try { if (window.Sp1derDataServer) { window.Sp1derDataServer.id = 'main'; } } catch (e) {}
+        logLine('Back to the account server.');
+        showProgress(true, 'Back to the account server…');
+        setTimeout(function () { try { location.reload(); } catch (e) {} }, 500);
+        return Promise.resolve(true);
+    }
+
+    /* If this device was left on a server that never received the profile, come
+       home on its own. It only fires when the account server still has the
+       profile, so nothing is invented and it cannot loop. */
+    function selfHeal() {
+        var id = activeId();
+        if (id === 'main') return;
+        var d = dbFor(id);
+        if (!d) { rescue(); return; }
+        var key = 'sp1der_healed_' + id;
+        try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+        try {
+            firebase.auth().onAuthStateChanged(function (u) {
+                if (!u) return;
+                withTimeout(d.collection('users').doc(u.uid).get({ source: 'server' }), 9000)
+                    .then(function (snap) {
+                        if (snap && snap.exists) return;
+                        withTimeout(dbFor('main').collection('users').doc(u.uid).get({ source: 'server' }), 9000)
+                            .then(function (ms) {
+                                if (ms && ms.exists) {
+                                    logLine('This device was on ' + labelFor(id) + ' without your profile. Going back to the account server.');
+                                    lsSet(LS_DATA, 'main');
+                                    setTimeout(function () { try { location.reload(); } catch (e) {} }, 400);
+                                }
+                            }).catch(function () {});
+                    }).catch(function () {});
+            });
+        } catch (e) {}
     }
 
     function switchChat(i) {
@@ -678,6 +756,44 @@
         box.scrollTop = box.scrollHeight;
     }
 
+    /* The site keeps its own list of servers it thinks hit their daily limit. When that
+       list is wrong, nothing else can send. This clears it and the stored health. */
+    function forgetLimits() {
+        try { localStorage.removeItem('sp1der_exhausted_writes'); } catch (e) {}
+        try { localStorage.removeItem('sp1der_exhausted_reads'); } catch (e) {}
+        try { localStorage.removeItem(LS_HEALTH); } catch (e) {}
+        try { if (typeof exhaustedDbs !== 'undefined' && exhaustedDbs && exhaustedDbs.clear) exhaustedDbs.clear(); } catch (e) {}
+        try { if (typeof readExhaustedDbs !== 'undefined' && readExhaustedDbs && readExhaustedDbs.clear) readExhaustedDbs.clear(); } catch (e) {}
+        health = {};
+        saveHealth();
+        logLine('Forgot the remembered server limits.');
+        toast('Remembered limits cleared. Servers will be tested again.');
+        probe(activeId());
+        paintPanelList(true);
+        setTimeout(function () { try { location.reload(); } catch (e) {} }, 700);
+    }
+
+    function rescueButton() {
+        var hero = document.querySelector('#panel-servers .srv-hero');
+        if (!hero || $('srvRescue')) return;
+        var b = el('button', 'srv-btn', 'Back to the account server');
+        b.id = 'srvRescue';
+        b.title = 'Puts this device back on the account server straight away, with no copying.';
+        b.onclick = function () {
+            if (!confirm('Put this device back on the account server? Nothing is copied, and nothing is deleted.')) return;
+            rescue();
+        };
+        hero.appendChild(b);
+        var f = el('button', 'srv-btn', 'Forget remembered limits');
+        f.id = 'srvForget';
+        f.title = 'Clears the list of servers the site thinks are full, then reloads. Use this when servers read as maxed but are not.';
+        f.onclick = function () {
+            if (!confirm('Clear the remembered limit list? This does not change any data — it only makes the site test the servers again.')) return;
+            forgetLimits();
+        };
+        hero.appendChild(f);
+    }
+
     function open() {
         styles();
         var p = panelHost();
@@ -703,6 +819,7 @@
         paintPill();
         ensureConsoleEntry();
         if (!open._probed) { open._probed = true; setTimeout(function () { probe(activeId()); }, 300); }
+        try { rescueButton(); } catch (e) {}
     }
 
     function isPrimeConsole() {
@@ -811,6 +928,7 @@
         styles();
         /* build the panel up front so showView('servers') always has somewhere to land */
         try { panelHost(); } catch (e) {}
+        try { selfHeal(); } catch (e) {}
         try { paintPill(); } catch (e) {}
         var tries = 0;
         var t = setInterval(function () {
@@ -832,7 +950,7 @@
         installed: true,
         version: VERSION,
         open: open,
-        switchData: switchData, copyMine: copyMine, isStaff: isStaff,
+        switchData: switchData, copyMine: copyMine, rescue: rescue, forgetLimits: forgetLimits, isStaff: isStaff,
         switchChat: switchChat,
         probe: probe,
         probeAll: probeAll,
