@@ -601,8 +601,11 @@
         b.setAttribute('data-view', 'arcade');
         b.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2zm4 4v2h2v-2H8zm0 4v2h2v-2H8zm4-4v2h6v-2h-6zm0 4v2h6v-2h-6z"></path></svg> Fishes Arcade <span class="nav-badge" id="arcNavBadge" style="display:none">0</span>';
         b.addEventListener('click', function () { open(); });
+        /* sit right under Resources so the two arcade entries read as a pair */
+        var resBtn = list.querySelector('[data-view="games"]');
         var divider = list.querySelector('.nav-divider');
-        if (divider) list.insertBefore(b, divider); else list.appendChild(b);
+        if (resBtn && resBtn.parentNode === list) list.insertBefore(b, resBtn.nextSibling);
+        else if (divider) list.insertBefore(b, divider); else list.appendChild(b);
         return true;
     }
 

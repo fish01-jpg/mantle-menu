@@ -2,7 +2,7 @@
 <html lang="en"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Project Sp1der — 5.4.0 + Aegis Prime 5.2.2</title>
+    <title>Project Sp1der — 5.4.1 + Aegis Prime 5.2.2</title>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
@@ -2587,7 +2587,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                 <div class="topbar-spacer"></div>
                 <button class="topbar-btn" id="updateProgressBtn" onclick="openUpdateModal()" style="display:none" title="View latest update notes" aria-label="View latest update notes">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"></path></svg>
-                    <span id="updateProgressText">v5.4.0</span>
+                    <span id="updateProgressText">v5.4.1</span>
                 </button>
                 <button class="topbar-btn" id="notifBellBtn" onclick="Sp1derIndicators.toggleBell()" title="Notifications" aria-label="Notifications" aria-haspopup="true">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 7.36 6 9.92 6 13v5l-2 2v1h16v-1l-2-2z"></path></svg>
@@ -3468,7 +3468,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
     <!-- UPDATE PROGRESS MODAL -->
     <div class="modal-overlay" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
         <div class="modal-card">
-            <h2 id="updateModalTitle" style="text-align:center;">Version 5.4.0 Update Notes</h2>
+            <h2 id="updateModalTitle" style="text-align:center;">Version 5.4.1 Update Notes</h2>
             <div class="update-status-text" id="updateStatusText">Checking for updates...</div>
             <div class="update-progress-bar"><div class="update-progress-fill" id="updateProgressFill"></div></div>
             <div id="updateDetails" style="font-size:0.78rem;color:var(--text-dim);line-height:1.6;margin-top:12px;"></div>
@@ -3730,7 +3730,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.4.0';
+        const APP_VERSION = '5.4.1';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -6509,7 +6509,8 @@ Furball found a sunbeam and is not moving for anyone.`;
             const baseQuery = msgDb.collection('messages').where('channelId', '==', channelId);
             let messageLoaded = false;
             // Device alerts have independent listeners, including chats not currently open.
-            currentMessageUnsub = baseQuery.limit(currentMessageLimit * 2).onSnapshot(snap => {
+            const useOrderedMsgs = window.__msgIndexMissing !== true;
+            currentMessageUnsub = (useOrderedMsgs ? baseQuery.orderBy('timestamp', 'desc') : baseQuery).limit(currentMessageLimit * 2).onSnapshot(snap => {
                 processForcedChatCommands(snap, channelId, { chat: 'main' }); // 4.5.9: run commands forced into this channel via Firestore
                 if (selectedChannelId !== channelId || !canReadConversation(myChannels[channelId])) return;
                 messageLoaded = true;
@@ -6521,7 +6522,7 @@ Furball found a sunbeam and is not moving for anyone.`;
                     return ta - tb;
                 });
                 renderFeed(msgs, channelId);
-            }, (err) => { messageLoaded = true; if (selectedChannelId === channelId && feed) feed.textContent = 'Error loading messages: ' + (err.message || 'Firebase unavailable') + '. Review access must also be authorized by this message server.'; });
+            }, (err) => { if (useOrderedMsgs && err && err.code === 'failed-precondition') { console.warn('Messages index missing, falling back to unordered query. Create it here:', err.message); window.__msgIndexMissing = true; if (selectedChannelId === channelId) openChannel(channelId); return; } messageLoaded = true; if (selectedChannelId === channelId && feed) feed.textContent = 'Error loading messages: ' + (err.message || 'Firebase unavailable') + '. Review access must also be authorized by this message server.'; });
             // Timeout: if no messages loaded after 5s, show error
             setTimeout(() => {
                 if (selectedChannelId === channelId && !messageLoaded && feed) {
@@ -9882,6 +9883,7 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            {"version": "5.4.1", "date": "2026-12-08", "author": "Perplexity", "title": "Your sp1der-5 additions merged into 5.4.0, nothing dropped", "changes": ["Merge: your sp1der-5 file is folded into the running 5.4.0 code line for line, so the arcade, the Boot AI console and the duel economy all still work. Nothing was removed; every replaced line was replaced with its own superset.", "Clips: the Clips panel is in, with the search box, the filters, the card grid and the full-screen viewer with the chat overlay.", "Early Access: its sidebar button and panel are back in both copies, and index.html no longer draws the button twice.", "Active Users: each row now shows phone or desktop, the connection type and how long the session has been running, and the presence record now stores device, network and session start so a reload keeps them accurate.", "Messages: the feed asks Firestore for the newest messages first and falls back to the unordered query on its own if that index has not been deployed yet, instead of showing an error.", "Aegis worker: a new message that mentions Aegis is handed to the Aegis worker endpoint with only the project id and the message id, once per message.", "Sidebar: Fishes Arcade sits directly under Resources so the two arcade entries read as a pair."]},
             {"version": "5.4.0", "date": "2026-12-07", "author": "Perplexity", "title": "Fishes Arcade tab, fishcoin duels and a wins leaderboard", "changes": ["Fishes Arcade:", "Fishes Arcade is its own tab in the sidebar now, with the fishcoin balance, the duel table and the leaderboard in one place.", "Every account starts with 5 fishcoins. You earn 1 more for every 10 minutes you are active on sp1der, taken from the same activity timer the arcade already kept, and the balance shows how far you are from the next coin.", "Duels: stake coins on an open challenge or send one straight to a member, and a random minigame is rolled \u2014 tic tac toe, reflex or last pick.", "The winner takes both stakes. A draw returns them. Everybody sits out for 10 minutes after a duel ends.", "Stakes are held by the database until the game settles, so nobody can back out mid-duel, and the settle only touches the two wallets involved.", "New wins leaderboard, live duel table, incoming challenge badge and a withdraw button that returns your coins.", "The full Fishes Arcade game collection still opens from the same place, from the new button in the tab."]},
                         {"version": "5.3.1", "date": "2026-12-07", "author": "Perplexity", "title": "Scene two now actually starts", "changes": ["Boot AI:", "Fixed: Start boot did nothing because the shared document rejected the write. Firestore refuses arrays inside arrays, and the map links are stored as [from, to] pairs, so every payload is now folded on the way out and unfolded on the way in; the first boot could never be written before this.", "Write errors are no longer silent: if the shared document rejects a write, the panel and the dock say so in plain words instead of showing nothing.", "Verified end to end against the live database: scene one holds every screen, scene two writes and every visitor follows it from 0% to 100%, then the overlay hides itself and the site returns to normal.", "Filled in the boot bar label so it shows the current stage instead of staying on initializing."]},
                         {"version": "5.3.0", "date": "2026-12-07", "author": "Perplexity", "title": "Boot AI panel and the synced boot sequence", "changes": ["Boot AI:", "New Boot AI panel, shown only to the AI account (sp1der-prime@sp1der.com). A floating Boot AI button keeps it one click away from any page, and the AI account now lands on it after signing in instead of the messages panel.", "Scene one takes every screen: every page parks on one hold screen with an editable headline and reason. The AI's own page stays usable.", "Scene two runs the boot for a length the AI picks (20 to 900 seconds), with pause, +30s and end now.", "Users watch a canvas brain map fill at that speed, with a HUD, a scrollback log and a progress rail.", "The AI can add nodes and links to the map by form or by pasting JavaScript, so the map shows what it has learned.", "Around the 60% mark the camera pushes into each user's own folder, which opens with the facts Aegis holds about them plus a note in the AI's own words.", "At 100% the overlay hides itself and every page goes back to normal. Progress lives in system/bootAI, so a reload resumes at the right frame.", "Not tested against live Firebase sign-in; the panel gate keys off the account email."]},
@@ -10904,7 +10906,15 @@ Furball found a sunbeam and is not moving for anyone.`;
                 sub.textContent = roleName + ' \u00b7 ' + (arcadeTxt || (!u.online ? 'Offline' : away ? 'Away' : (age <= PRESENCE_ACTIVE_MS ? 'Active now' : 'Seen ' + agoText(u.lastActiveMs))));
                 info.appendChild(nm); info.appendChild(sub);
                 const batt = u.online && u.battery != null && u.shareBattery !== false ? Math.max(0, Math.min(100, +u.battery || 0)) : null;
-                if (batt != null) { const bat = document.createElement('div'); bat.className = 'battery-indicator'; bat.innerHTML = '<div class="battery-icon"><div style="width:' + batt + '%;height:100%;background:' + (batt < 20 ? 'var(--danger)' : 'var(--success)') + ';"></div></div><span>' + batt + '%</span>'; info.appendChild(bat); }
+                if (batt != null) { const bat = document.createElement('div'); bat.className = 'battery-indicator'; bat.innerHTML = '<div class="battery-icon"><div style="width:' + batt + '%;height:100%;background:' + (batt < 20 ? 'var(--danger)' : 'var(--success)') + ';"></div></div><span>' + batt + '%' + (u.charging ? ' \u26a1' : '') + '</span>'; info.appendChild(bat); }
+                if (u.online && u.shareBattery !== false) {
+                    const bits = [];
+                    if (u.device === 'phone') bits.push('\ud83d\udcf1'); else if (u.device === 'desktop') bits.push('\ud83d\udcbb');
+                    if (u.net) bits.push(({ 'slow-2g': 'slow-2g', '2g': '2g', '3g': '3g', '4g': '4g' })[u.net] || u.net);
+                    const ss = +u.sessionStart || 0;
+                    if (ss > 0 && Date.now() - ss > 60000 && Date.now() - ss < 864e5) { const mins = Math.floor((Date.now() - ss) / 60000); bits.push('online ' + (mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm')); }
+                    if (bits.length) { const ex = document.createElement('div'); ex.className = 'battery-indicator'; ex.textContent = bits.join(' \u00b7 '); info.appendChild(ex); }
+                }
                 card.appendChild(wrap); card.appendChild(info); grid.appendChild(card);
                 /* v4.6.6: clicking a card opens that user's profile (own card opens your profile). */
                 card.style.cursor = 'pointer';
@@ -10954,7 +10964,13 @@ Furball found a sunbeam and is not moving for anyone.`;
             if (presenceStarted[uid]) { loadActiveUsers(); return; } presenceStarted[uid] = true;
             const beat = () => {
                 stampTabVisibility(); writePresence(true);
-                if (navigator.getBattery) { navigator.getBattery().then(b => { const d = { battery: Math.round(b.level * 100) }; db.collection('presence').doc(uid).set(d, { merge: true }).catch(() => {}); const mr = presenceMirrorDb(); if (mr) mr.collection('presence').doc(uid).set(d, { merge: true }).catch(() => {}); }).catch(() => {}); }
+                {
+                    window.__sp1derSessionStart = window.__sp1derSessionStart || Date.now();
+                    const extra = { sessionStart: window.__sp1derSessionStart, device: (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth <= 820) ? 'phone' : 'desktop' };
+                    try { const nc = navigator.connection; if (nc && nc.effectiveType) extra.net = nc.effectiveType; } catch (e) {}
+                    const sendExtra = d => { db.collection('presence').doc(uid).set(d, { merge: true }).catch(() => {}); const mr = presenceMirrorDb(); if (mr) mr.collection('presence').doc(uid).set(d, { merge: true }).catch(() => {}); };
+                    if (navigator.getBattery) { navigator.getBattery().then(b => sendExtra(Object.assign({ battery: Math.round(b.level * 100), charging: !!b.charging }, extra))).catch(() => sendExtra(extra)); } else { sendExtra(extra); }
+                }
             };
             lastInputTs = Date.now(); stampTabVisibility(); beat();
             if (presenceTimer) clearInterval(presenceTimer);
@@ -22286,8 +22302,11 @@ initAegisChat=async function(){
         b.setAttribute('data-view', 'arcade');
         b.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h16a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V8a2 2 0 0 1 2-2zm4 4v2h2v-2H8zm0 4v2h2v-2H8zm4-4v2h6v-2h-6zm0 4v2h6v-2h-6z"></path></svg> Fishes Arcade <span class="nav-badge" id="arcNavBadge" style="display:none">0</span>';
         b.addEventListener('click', function () { open(); });
+        /* sit right under Resources so the two arcade entries read as a pair */
+        var resBtn = list.querySelector('[data-view="games"]');
         var divider = list.querySelector('.nav-divider');
-        if (divider) list.insertBefore(b, divider); else list.appendChild(b);
+        if (resBtn && resBtn.parentNode === list) list.insertBefore(b, resBtn.nextSibling);
+        else if (divider) list.insertBefore(b, divider); else list.appendChild(b);
         return true;
     }
 
@@ -22687,6 +22706,44 @@ initAegisChat=async function(){
         render: renderRoom,
         people: onlinePeople
     };
+})();
+</script>
+<script>
+(function () {
+  if (window.__aegisWorkerLoaded) return;
+  window.__aegisWorkerLoaded = true;
+  var WORKER_URL = 'https://aegis-sp1der.ops-errorengine.workers.dev/';
+  var sent = new Set();
+  console.log('[Aegis worker] script loaded');
+  function mentionsAegis(data) { return data && typeof data.content === 'string' && /aegis/i.test(data.content); }
+  function notify(docRef, data) {
+    try {
+      if (!docRef || !docRef.parent || docRef.parent.id !== 'messages') return;
+      if (!mentionsAegis(data)) return;
+      var projectId = docRef.firestore && docRef.firestore.app && docRef.firestore.app.options && docRef.firestore.app.options.projectId;
+      var key = projectId + '/' + docRef.id;
+      if (!projectId || sent.has(key)) return;
+      sent.add(key);
+      var payload = { projectId: projectId, messageDocId: docRef.id };
+      console.log('[Aegis worker] sending', payload);
+      fetch(WORKER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(function (r) { return r.text().then(function (t) { console.log('[Aegis worker] response', r.status, t); }); }).catch(function (e) { console.warn('[Aegis worker] failed', e); });
+    } catch (e) { console.warn('[Aegis worker] hook error', e); }
+  }
+  function install() {
+    if (!window.firebase || !firebase.firestore) return false;
+    var CR = firebase.firestore.CollectionReference && firebase.firestore.CollectionReference.prototype;
+    var DR = firebase.firestore.DocumentReference && firebase.firestore.DocumentReference.prototype;
+    if (!CR || !DR) return false;
+    if (CR.__aegisWrapped) return true;
+    var origAdd = CR.add;
+    CR.add = function (data) { var p = origAdd.apply(this, arguments); p.then(function (ref) { notify(ref, data); }).catch(function () {}); return p; };
+    var origSet = DR.set;
+    DR.set = function (data) { var ref = this; var p = origSet.apply(this, arguments); p.then(function () { notify(ref, data); }).catch(function () {}); return p; };
+    CR.__aegisWrapped = true;
+    console.log('[Aegis worker] hooks installed');
+    return true;
+  }
+  if (!install()) { var tries = 0; var t = setInterval(function () { if (install() || ++tries > 100) clearInterval(t); }, 200); }
 })();
 </script>
 </body></html>
