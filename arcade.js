@@ -49,7 +49,12 @@
     }
     function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
     function nowMs() { return Date.now(); }
-    function fdb() { try { return firebase.firestore(); } catch (e) { return null; } }
+    function fdb() {
+        try {
+            if (window.Sp1derDataServer && window.Sp1derDataServer.db) return window.Sp1derDataServer.db;
+            return firebase.firestore();
+        } catch (e) { return null; }
+    }
     function me() { try { return firebase.auth().currentUser; } catch (e) { return null; } }
     function myName(user) {
         user = user || me();

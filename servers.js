@@ -1,0 +1,660 @@
+/* =========================================================================
+   SERVER CONTROL  ·  move the whole site to another server when one fills up
+   -------------------------------------------------------------------------
+   The site already spreads chat over five message servers and switches the
+   chat server when one hits its daily limit. Account data (profiles, coins,
+   settings, events, duels) lived on a single project, so when that project
+   ran out of reads or writes the whole site stopped working.
+
+   This module gives that data layer a switch:
+     - every backend project is listed with a live health probe,
+     - one click moves the site's data to another server (accounts and
+       settings are copied across first, then the page reloads onto it),
+     - the switch can be announced to everyone, and other devices get a
+       one-click "follow" banner,
+     - if the active server starts rejecting work, an automatic countdown
+       offers to move the site before users see a broken page.
+
+   What does NOT move: sign-in. Firebase accounts belong to the account
+   project, so a password still authenticates there. Everything else -
+   profiles, fishcoins, ranks, settings, events, duels, boot state - follows
+   the data switch. Chat keeps its own five servers and its own selector.
+   ========================================================================= */
+(function () {
+    'use strict';
+    if (window.Sp1derServers && window.Sp1derServers.installed) return;
+
+    var VERSION = '1.0.0';
+    var LS_DATA = 'sp1der_data_server';
+    var LS_AUTO = 'sp1der_server_auto';
+    var LS_HEALTH = 'sp1der_server_health_v1';
+    var LS_FOLLOW_SKIP = 'sp1der_server_follow_skip';
+    var BROADCAST = ['system', 'serverControl'];
+    var COPY_DEFAULT = ['users', 'system', 'eventConfig', 'communityEvents', 'communityBallots', 'apps', 'clips', 'creditRequests', 'creditOrders', 'duels'];
+    var MAX_DOCS = 800;
+    var PROBE_MS = 9000;
+    var BEAT_MS = 90000;
+    var AUTO_SECONDS = 12;
+
+    function $(id) { return document.getElementById(id); }
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    function toast(msg) {
+        try { if (typeof window.toast === 'function') window.toast(msg); } catch (e) {}
+        try {
+            var t = $('toast');
+            if (t) { t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 3600); }
+        } catch (e) {}
+    }
+    function nowMs() { return Date.now(); }
+    function withTimeout(p, ms) {
+        return new Promise(function (resolve, reject) {
+            var done = false;
+            var t = setTimeout(function () { if (!done) { done = true; reject(Object.assign(new Error('timeout'), { code: 'deadline-exceeded' })); } }, ms);
+            Promise.resolve(p).then(function (v) { if (!done) { done = true; clearTimeout(t); resolve(v); } },
+                function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
+        });
+    }
+
+    /* ---------- who am I allowed to talk to ---------- */
+    function appDb() { try { return firebase.firestore(); } catch (e) { return null; } }
+    function primaryDb() {
+        try { if (window.Sp1derDataServer && window.Sp1derDataServer.primary) return window.Sp1derDataServer.primary; } catch (e) {}
+        return appDb();
+    }
+    function activeId() {
+        try { if (window.Sp1derDataServer && window.Sp1derDataServer.id) return window.Sp1derDataServer.id; } catch (e) {}
+        return lsGet(LS_DATA, 'main') || 'main';
+    }
+    function activeDb() {
+        try { if (window.Sp1derDataServer && window.Sp1derDataServer.db) return window.Sp1derDataServer.db; } catch (e) {}
+        return primaryDb();
+    }
+
+    function registry() {
+        var out = [];
+        function push(id, name, project, kind, note) {
+            if (!project) return;
+            out.push({ id: id, name: name, project: project, kind: kind, note: note });
+        }
+        try {
+            var cfg = (typeof firebaseConfig !== 'undefined') ? firebaseConfig : null;
+            if (cfg) push('main', 'Account server', cfg.projectId, 'data', 'Sign-in and the first copy of every account live here.');
+        } catch (e) {}
+        try {
+            if (typeof REGISTRATION_CONFIG !== 'undefined') push('reg', 'Registration server', REGISTRATION_CONFIG.projectId, 'data', 'Conversation routing and registration.');
+        } catch (e) {}
+        try {
+            if (typeof MSG_DB_CONFIGS !== 'undefined') {
+                MSG_DB_CONFIGS.forEach(function (c, i) {
+                    push('msg' + (i + 1), 'Message server ' + (i + 1), c.projectId, 'chat', 'Chat messages, typing and receipts.');
+                });
+            }
+        } catch (e) {}
+        return out;
+    }
+
+    function dbFor(id) {
+        if (!id || id === 'main') return primaryDb();
+        try {
+            if (id === 'reg') return firebase.app('regSnippet').firestore();
+            var m = /^msg([1-5])$/.exec(id);
+            if (m && typeof msgDbs !== 'undefined' && msgDbs[+m[1] - 1]) return msgDbs[+m[1] - 1];
+            var app = firebase.apps.filter(function (a) { return a.name === 'dataServer_' + id; })[0];
+            if (app) return app.firestore();
+        } catch (e) {}
+        return null;
+    }
+
+    function entryFor(id) {
+        var list = registry();
+        for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+        return { id: id, name: id, project: '', kind: 'data', note: '' };
+    }
+    function labelFor(id) { return entryFor(id).name; }
+
+    /* ---------- health memory ---------- */
+    var health = (function () {
+        try { var raw = lsGet(LS_HEALTH, ''); if (raw) return JSON.parse(raw) || {}; } catch (e) {}
+        return {};
+    })();
+    function saveHealth() { try { lsSet(LS_HEALTH, JSON.stringify(health)); } catch (e) {} }
+    function classify(err) {
+        var code = String((err && err.code) || '').toLowerCase();
+        if (/resource-exhausted|quota/.test(code)) return 'full';
+        if (/permission-denied/.test(code)) return 'denied';
+        if (/unavailable|deadline|network|offline/.test(code)) return 'offline';
+        if (/unauthenticated/.test(code)) return 'denied';
+        return 'error';
+    }
+    function mark(id, state, code) {
+        health[id] = { state: state, code: code || '', at: nowMs() };
+        saveHealth(); paintPill(); paintPanelList();
+    }
+    function stateOf(id) {
+        var h = health[id];
+        if (!h) return id === activeId() ? 'ok' : 'unknown';
+        if (h.state === 'ok') return 'ok';
+        /* a bad state from yesterday's quota day is not today's problem */
+        try {
+            var day = function (t) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date(t)); };
+            if (day(h.at) !== day(nowMs()) && h.state === 'full') return 'unknown';
+        } catch (e) {}
+        if (nowMs() - h.at > 30 * 60000 && h.state !== 'denied') return 'unknown';
+        return h.state;
+    }
+    var STATE_TEXT = { ok: 'Ready', full: 'At its daily limit', denied: 'Rules blocked us', offline: 'Not reachable', error: 'Erroring', unknown: 'Not tested yet' };
+    var STATE_CLASS = { ok: 'ok', full: 'bad', denied: 'bad', offline: 'bad', error: 'bad', unknown: 'idle' };
+
+    /* ---------- probing ---------- */
+    function probe(id) {
+        var d = dbFor(id);
+        if (!d) return Promise.resolve({ state: 'offline', ms: 0 });
+        var t0 = nowMs();
+        var tRef = d.collection(BROADCAST[0]).doc(BROADCAST[1]);
+        /* a single server-side read: cheap, and it cannot be answered from the
+           local cache, so it tells us whether this project really answers */
+        return withTimeout(tRef.get({ source: 'server' }), PROBE_MS)
+            .then(function () {
+                var ms = nowMs() - t0;
+                health[id] = { state: 'ok', code: '', at: nowMs(), ms: ms };
+                saveHealth();
+                return { state: 'ok', ms: ms };
+            })
+            .catch(function (e) {
+                var st = classify(e);
+                health[id] = { state: st, code: String((e && e.code) || (e && e.message) || ''), at: nowMs(), ms: nowMs() - t0 };
+                saveHealth();
+                return { state: st, code: String((e && e.code) || ''), ms: nowMs() - t0 };
+            });
+    }
+    function probeAll() {
+        var list = registry().filter(function (s) { return s.kind === 'data'; });
+        return Promise.all(list.map(function (s) { return probe(s.id); })).then(function () { paintPanelList(); paintPill(); });
+    }
+
+    /* ---------- copying data across ---------- */
+    function copyData(fromId, toId, onLog) {
+        var from = dbFor(fromId), to = dbFor(toId);
+        var log = onLog || function () {};
+        if (!from || !to) return Promise.reject(new Error('Those servers are not available.'));
+        var done = 0, skipped = [];
+        var chain = Promise.resolve();
+        COPY_DEFAULT.forEach(function (name) {
+            chain = chain.then(function () {
+                return withTimeout(from.collection(name).limit(MAX_DOCS).get(), 15000)
+                    .then(function (snap) {
+                        var docs = snap.docs || [];
+                        if (!docs.length) return;
+                        log('Copying ' + name + ' (' + docs.length + ')');
+                        var chunks = [];
+                        for (var i = 0; i < docs.length; i += 400) chunks.push(docs.slice(i, i + 400));
+                        return chunks.reduce(function (p, chunk) {
+                            return p.then(function () {
+                                var batch = to.batch();
+                                chunk.forEach(function (doc) { batch.set(to.collection(name).doc(doc.id), doc.data(), { merge: true }); });
+                                return withTimeout(batch.commit(), 20000).then(function () { done += chunk.length; }, function (e) {
+                                    skipped.push(name + ' (' + String((e && e.code) || 'write failed') + ')');
+                                });
+                            });
+                        }, Promise.resolve());
+                    }, function (e) {
+                        skipped.push(name + ' (' + String((e && e.code) || 'read failed') + ')');
+                    });
+            });
+        });
+        return chain.then(function () {
+            if (skipped.length) log('Could not copy: ' + skipped.join(', '));
+            return { copied: done, skipped: skipped };
+        });
+    }
+
+    /* ---------- switching ---------- */
+    var busy = false;
+    function switchData(id, opts) {
+        opts = opts || {};
+        if (busy) { toast('A server move is already running.'); return Promise.resolve(false); }
+        if (!dbFor(id)) { toast('That server is not available in this build.'); return Promise.resolve(false); }
+        if (id === activeId() && !opts.force) { toast('The site is already on ' + labelFor(id) + '.'); return Promise.resolve(false); }
+        busy = true;
+        showProgress(true, 'Checking ' + labelFor(id) + '…');
+        logLine('Probe ' + labelFor(id));
+        return probe(id).then(function (r) {
+            if (r.state !== 'ok' && !opts.force) {
+                var go = false;
+                try {
+                    go = window.confirm(labelFor(id) + ' did not answer its test (' + (STATE_TEXT[r.state] || r.state) + ').\n\nMove the site there anyway? Do this only if you know the server is fine.');
+                } catch (e) { go = false; }
+                if (!go) {
+                    showProgress(false);
+                    busy = false;
+                    paintPanelList();
+                    toast(labelFor(id) + ' cannot take the site right now (' + (STATE_TEXT[r.state] || r.state) + '). Pick another server.');
+                    return false;
+                }
+                opts.force = true;
+            }
+            if (opts.copy === false) {
+                logLine('Skipping the copy — moving without it.');
+                return finalize(id, opts);
+            }
+            logLine('Copying accounts and settings…');
+            return copyData(activeId(), id, logLine).then(function (res) {
+                logLine('Copied ' + res.copied + ' document(s).');
+                if (res.skipped.length) logLine('Partial: ' + res.skipped.join(', '));
+                return finalize(id, opts);
+            });
+        }).catch(function (e) {
+            showProgress(false);
+            busy = false;
+            toast('Move failed: ' + String((e && e.message) || e));
+            logLine('Failed: ' + String((e && e.message) || e));
+            return false;
+        });
+    }
+
+    function finalize(id, opts) {
+        /* remember the choice for this device, and announce it for everyone else */
+        lsSet(LS_DATA, id);
+        try { if (window.Sp1derDataServer) { window.Sp1derDataServer.id = id; } } catch (e) {}
+        var target = dbFor(id);
+        try {
+            if (target) {
+                target.collection(BROADCAST[0]).doc(BROADCAST[1]).set({
+                    dataServer: id,
+                    dataServerName: labelFor(id),
+                    by: (function () { try { return (typeof currentUser !== 'undefined' && currentUser && currentUser.email) || 'staff'; } catch (e) { return 'staff'; } })(),
+                    at: nowMs()
+                }, { merge: true }).catch(function () {});
+            }
+        } catch (e) {}
+        logLine('Site data is now on ' + labelFor(id) + '.');
+        showProgress(true, 'Reloading onto ' + labelFor(id) + '…');
+        busy = false;
+        setTimeout(function () { try { location.reload(); } catch (e) {} }, opts && opts.auto ? 600 : 1100);
+        return true;
+    }
+
+    function switchChat(i) {
+        try {
+            if (typeof window.switchChatDatabase === 'function') { window.switchChatDatabase(i); return; }
+            if (typeof switchChatDatabase === 'function') { switchChatDatabase(i); }
+        } catch (e) { toast('Could not switch the chat server.'); }
+    }
+
+    /* ---------- automatic move when the active server fills up ---------- */
+    var autoTimer = null;
+    function autoEnabled() { return lsGet(LS_AUTO, '1') !== '0'; }
+    function candidates() {
+        return registry().filter(function (s) { return s.kind === 'data' && s.id !== activeId(); });
+    }
+    function pickNext() {
+        var list = candidates();
+        for (var i = 0; i < list.length; i++) { var st = stateOf(list[i].id); if (st !== 'full' && st !== 'denied' && st !== 'offline') return list[i].id; }
+        return null;
+    }
+    function maybeAutoMove(code) {
+        if (!autoEnabled() || busy || autoTimer) return;
+        var cur = activeId();
+        if (code) mark(cur, classify({ code: code }), code);
+        var st = stateOf(cur);
+        /* only a real limit moves the site. A dropped connection or a rules
+           problem is not fixed by moving, so those just show the banner. */
+        if (st !== 'full') {
+            if (st === 'offline') banner('The account server is not answering. Server Control can move the site once it does.', { label: 'Open', fn: function () { banner(null); open(); } });
+            return;
+        }
+        var next = pickNext();
+        if (!next) { banner('Every server looks maxed out right now. A move starts automatically as soon as one recovers.', null); return; }
+        var left = AUTO_SECONDS;
+        var paint = function () {
+            banner('The account server is ' + (STATE_TEXT[stateOf(cur)] || 'failing').toLowerCase() + '. Moving the whole site to ' + labelFor(next) + ' in ' + left + 's.', { label: 'Cancel', fn: function () { stopAuto(); banner(null); toast('Staying on ' + labelFor(cur) + '.'); } });
+        };
+        paint();
+        autoTimer = setInterval(function () {
+            left--;
+            if (left <= 0) { stopAuto(); banner(null); toast('Moving the site to ' + labelFor(next) + '…'); switchData(next, { auto: true }); }
+            else paint();
+        }, 1000);
+    }
+    function stopAuto() { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } }
+
+    /* ---------- banner + pill ---------- */
+    function banner(text, action) {
+        var b = $('srvBanner');
+        if (!text) { if (b) b.style.display = 'none'; return; }
+        if (!b) {
+            b = el('div', 'srv-banner'); b.id = 'srvBanner';
+            b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:22px;z-index:99998;display:flex;gap:12px;align-items:center;' +
+                'background:#151024;border:1px solid #5a3fa8;border-radius:12px;padding:12px 16px;color:#f4eeff;font:600 13px/1.4 system-ui,sans-serif;' +
+                'box-shadow:0 14px 44px rgba(0,0,0,.55);max-width:min(680px,92vw);';
+            document.body.appendChild(b);
+        }
+        b.textContent = '';
+        var span = el('span', '', text); span.style.flex = '1';
+        b.appendChild(span);
+        if (action && action.label) {
+            var btn = el('button', '', action.label);
+            btn.style.cssText = 'background:#a020f0;border:none;color:#fff;font:700 12px system-ui,sans-serif;padding:7px 14px;border-radius:8px;cursor:pointer;';
+            btn.onclick = action.fn;
+            b.appendChild(btn);
+        }
+        b.style.display = 'flex';
+    }
+
+    function pillHost() {
+        var bar = document.querySelector('.topbar');
+        if (!bar) return null;
+        return bar.querySelector('#updateProgressBtn') || bar.querySelector('.topbar-spacer');
+    }
+    function paintPill() {
+        var host = pillHost(); if (!host) return;
+        var p = $('srvPill');
+        if (!p) {
+            p = el('button', 'topbar-btn'); p.id = 'srvPill'; p.type = 'button';
+            p.title = 'Server status — open Server Control';
+            p.style.cssText = 'gap:6px;font-size:11px;font-weight:700;';
+            p.onclick = function () { open(); };
+            if (host.id === 'updateProgressBtn') host.parentNode.insertBefore(p, host);
+            else host.parentNode.insertBefore(p, host.nextSibling);
+        }
+        var id = activeId(), st = stateOf(id);
+        p.innerHTML = '<span class="srv-dot ' + (STATE_CLASS[st] || 'idle') + '"></span>' +
+            '<span>' + esc(labelFor(id).replace('Account server', 'Site data')) + '</span>';
+        p.setAttribute('data-state', st);
+    }
+
+    /* ---------- panel ---------- */
+    function styles() {
+        if ($('srvStyles')) return;
+        var s = document.createElement('style'); s.id = 'srvStyles';
+        s.textContent = [
+            '.srv-hero{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:linear-gradient(135deg,rgba(160,32,240,.16),rgba(0,212,255,.08));border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px 18px;margin-bottom:14px;}',
+            '.srv-hero h2{margin:0;font-size:1.2rem;}',
+            '.srv-sub{font-size:.78rem;color:var(--text-dim);margin-top:3px;max-width:62ch;line-height:1.5;}',
+            '.srv-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;background:#6f6590;}',
+            '.srv-dot.ok{background:#28e0a0;box-shadow:0 0 8px rgba(40,224,160,.7);}',
+            '.srv-dot.bad{background:#ff4444;box-shadow:0 0 8px rgba(255,68,68,.7);}',
+            '.srv-dot.idle{background:#6f6590;}',
+            '.srv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;}',
+            '.srv-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px;display:flex;flex-direction:column;gap:8px;}',
+            '.srv-card.active{border-color:var(--primary);box-shadow:0 0 0 1px rgba(160,32,240,.35) inset;}',
+            '.srv-card-head{display:flex;align-items:center;gap:8px;font-weight:800;font-size:.92rem;}',
+            '.srv-proj{font-size:.68rem;color:var(--text-faint);font-family:monospace;overflow-wrap:anywhere;}',
+            '.srv-note{font-size:.74rem;color:var(--text-dim);line-height:1.45;}',
+            '.srv-tags{display:flex;gap:6px;flex-wrap:wrap;}',
+            '.srv-tag{font-size:.6rem;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid var(--border);color:var(--text-dim);}',
+            '.srv-tag.site{color:#c79bff;border-color:rgba(160,32,240,.5);}',
+            '.srv-tag.chat{color:#7fe3ff;border-color:rgba(0,212,255,.45);}',
+            '.srv-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;}',
+            '.srv-btn{background:var(--bg-2);border:1px solid var(--border);color:var(--text);border-radius:var(--radius-sm);padding:7px 11px;font:600 .74rem/1 inherit;cursor:pointer;}',
+            '.srv-btn:hover:not(:disabled){border-color:var(--primary);}',
+            '.srv-btn.primary{background:linear-gradient(135deg,#7c5cff,var(--primary));border:none;color:#fff;}',
+            '.srv-btn:disabled{opacity:.45;cursor:not-allowed;}',
+            '.srv-progress{display:none;margin-top:14px;background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);padding:12px 14px;}',
+            '.srv-bar{height:6px;border-radius:999px;background:var(--bg-2);overflow:hidden;margin:8px 0;}',
+            '.srv-bar span{display:block;height:100%;width:35%;background:linear-gradient(90deg,#7c5cff,#00d4ff);animation:srvSlide 1.1s linear infinite;}',
+            '@keyframes srvSlide{0%{margin-left:-35%}100%{margin-left:100%}}',
+            '.srv-log{font:500 .72rem/1.55 ui-monospace,monospace;color:var(--text-dim);max-height:130px;overflow:auto;white-space:pre-wrap;}',
+            '.srv-foot{font-size:.72rem;color:var(--text-faint);line-height:1.6;margin-top:14px;}',
+            '.srv-toggle{display:flex;align-items:center;gap:8px;font-size:.78rem;color:var(--text-dim);}',
+            '.srv-toggle input{width:auto;flex:none;}',
+            '.panel[data-srv-overlay="1"]{display:block!important;position:fixed;inset:0;z-index:9995;background:var(--bg,#0b0d12);overflow:auto;padding:18px 18px 40px;}'
+        ].join('\n');
+        document.head.appendChild(s);
+    }
+
+    function panelHost() {
+        var p = $('panel-servers');
+        if (p) return p;
+        var host = $('contentArea') || document.querySelector('.content-area') || document.body;
+        p = el('div', 'panel'); p.id = 'panel-servers';
+        p.innerHTML = '<div class="panel-scroll">' +
+            '<div class="srv-hero">' +
+            '<div><h2>Server Control</h2><div class="srv-sub">Move the whole site to another server when one fills up. Accounts and settings are copied across before the page switches, so profiles, fishcoins and ranks come with you.</div></div>' +
+            '<div class="srv-actions"><button class="srv-btn" id="srvTestAll">Test every server</button><button class="srv-btn" id="srvRefresh">Refresh</button></div>' +
+            '</div>' +
+            '<div class="srv-grid" id="srvGrid"></div>' +
+            '<div class="srv-progress" id="srvProgress"><div id="srvProgressText" style="font-size:.82rem;font-weight:700;"></div><div class="srv-bar"><span></span></div><div class="srv-log" id="srvLog"></div></div>' +
+            '<label class="srv-toggle" style="margin-top:14px;"><input type="checkbox" id="srvAuto"' + (autoEnabled() ? ' checked' : '') + '> Move the site automatically when the active server hits its limit</label>' +
+            '<div class="srv-foot">Sign-in stays on the account project — passwords cannot move between Firebase projects. Chat keeps its own five message servers and its own selector, so a data move never touches conversations stored on another server. Copies are capped at ' + MAX_DOCS + ' documents per collection.</div>' +
+            '</div>';
+        host.appendChild(p);
+        $('srvTestAll').onclick = function () { logLine('Testing every server…'); probeAll().then(function () { toast('Server test finished.'); }); };
+        $('srvRefresh').onclick = function () { paintPanelList(); };
+        $('srvAuto').onchange = function () { lsSet(LS_AUTO, this.checked ? '1' : '0'); if (!this.checked) stopAuto(); };
+        return p;
+    }
+
+    function paintPanelList() {
+        var grid = $('srvGrid'); if (!grid) return;
+        var list = registry();
+        var act = activeId();
+        var chatIdx = 0;
+        try { chatIdx = (typeof selectedMsgDbIndex === 'number') ? selectedMsgDbIndex : 0; } catch (e) {}
+        grid.replaceChildren();
+        list.forEach(function (s) {
+            var st = stateOf(s.id);
+            var card = el('div', 'srv-card' + (s.id === act ? ' active' : ''));
+            var head = el('div', 'srv-card-head');
+            head.appendChild(el('span', 'srv-dot ' + (STATE_CLASS[st] || 'idle')));
+            head.appendChild(el('span', '', s.name));
+            card.appendChild(head);
+            var tags = el('div', 'srv-tags');
+            if (s.kind === 'data') tags.appendChild(el('span', 'srv-tag site', 'site data'));
+            tags.appendChild(el('span', 'srv-tag chat', 'chat'));
+            if (s.id === act) tags.appendChild(el('span', 'srv-tag', 'active'));
+            if (s.kind === 'chat' && s.id === 'msg' + (chatIdx + 1)) tags.appendChild(el('span', 'srv-tag chat', 'chat active'));
+            card.appendChild(tags);
+            card.appendChild(el('div', 'srv-proj', s.project || ''));
+            card.appendChild(el('div', 'srv-note', (STATE_TEXT[st] || st) + (health[s.id] && health[s.id].ms ? ' · ' + health[s.id].ms + ' ms' : '')));
+            var acts = el('div', 'srv-actions');
+            var moveBtn = el('button', 'srv-btn primary', s.id === act ? 'Site is here' : 'Move site data here');
+            moveBtn.disabled = s.id === act;
+            moveBtn.onclick = function () {
+                if (!confirm('Move the whole site to ' + s.name + '?\n\nAccounts and settings are copied first, then the page reloads onto that server.')) return;
+                switchData(s.id, { copy: true });
+            };
+            acts.appendChild(moveBtn);
+            if (s.kind === 'chat') {
+                var chatBtn = el('button', 'srv-btn', s.id === 'msg' + (chatIdx + 1) ? 'Chat is here' : 'Use for chat');
+                chatBtn.disabled = s.id === 'msg' + (chatIdx + 1);
+                chatBtn.onclick = function () { switchChat(parseInt(s.id.replace('msg', ''), 10) - 1); paintPanelList(); };
+                acts.appendChild(chatBtn);
+            }
+            var testBtn = el('button', 'srv-btn', 'Test');
+            testBtn.onclick = function () {
+                testBtn.disabled = true; testBtn.textContent = 'Testing…';
+                probe(s.id).then(function (r) {
+                    toast(s.name + ': ' + (STATE_TEXT[r.state] || r.state));
+                    testBtn.disabled = false; testBtn.textContent = 'Test';
+                    paintPanelList(); paintPill();
+                });
+            };
+            acts.appendChild(testBtn);
+            card.appendChild(acts);
+            grid.appendChild(card);
+        });
+    }
+
+    function showProgress(on, text) {
+        var box = $('srvProgress'); if (!box) return;
+        box.style.display = on ? 'block' : 'none';
+        if (text) { var t = $('srvProgressText'); if (t) t.textContent = text; }
+    }
+    function logLine(msg) {
+        var box = $('srvLog'); if (!box) return;
+        var line = el('div', '', msg);
+        box.appendChild(line);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function open() {
+        styles();
+        var p = panelHost();
+        if (isPrimeConsole()) {
+            p.style.cssText = 'display:block!important;position:fixed;inset:0;z-index:9995;background:var(--bg,#0b0d12);overflow:auto;padding:18px 18px 40px;';
+            p.classList.add('active');
+            if (!$('srvConsoleClose')) {
+                var close = el('button', 'srv-btn', 'Close');
+                close.id = 'srvConsoleClose';
+                close.style.cssText = 'position:absolute;top:16px;right:16px;z-index:3;';
+                close.onclick = function () {
+                    p.style.cssText = ''; p.classList.remove('active');
+                    if (p.parentNode) p.parentNode.removeChild(p);
+                };
+                var hero = p.querySelector('.srv-hero');
+                if (hero) { hero.style.position = 'relative'; hero.appendChild(close); }
+            }
+        } else if (typeof window.showView === 'function') {
+            window.showView('servers');
+        }
+        var t = $('topbarTitle'); if (t) t.textContent = 'Server Control';
+        paintPanelList();
+        paintPill();
+        ensureConsoleEntry();
+        if (!open._probed) { open._probed = true; setTimeout(function () { probeAll(); }, 400); }
+    }
+
+    function isPrimeConsole() {
+        try { return !!(document.body && document.body.classList.contains('prime-console')) || !!document.querySelector('.pp-console'); }
+        catch (e) { return false; }
+    }
+
+    /* ---------- sidebar entry ---------- */
+    function injectNav() {
+        var list = $('navList'); if (!list || $('srvNavBtn')) return false;
+        var b = el('button', 'nav-item');
+        b.id = 'srvNavBtn';
+        b.setAttribute('data-view', 'servers');
+        b.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v6H4V4zm0 10h16v6H4v-6zm3-7h2v2H7V7zm0 10h2v2H7v-2z"></path></svg> Servers';
+        b.onclick = function () {
+            if (isPrimeConsole()) { open(); return; }
+            try { window.showView('servers'); } catch (e) {}
+            open();
+        };
+        var anchor = list.querySelector('[data-view="admin"]') || list.querySelector('.nav-divider');
+        if (anchor && anchor.parentNode === list) list.insertBefore(b, anchor);
+        else list.appendChild(b);
+        return true;
+    }
+
+    function ensureConsoleEntry() {
+        if (!isPrimeConsole() || $('ppServers')) return;
+        var host = document.querySelector('.pp-cbar') || $('panel-prime');
+        if (!host) return;
+        var b = el('button', 'pp-chipbtn', 'Servers');
+        b.id = 'ppServers'; b.type = 'button';
+        b.addEventListener('click', function () { open(); });
+        var anchor = $('ppRefreshBtn') || $('ppArcade') || $('ppBootAI');
+        if (anchor && anchor.parentNode === host) host.insertBefore(b, anchor);
+        else host.appendChild(b);
+    }
+
+    /* ---------- watching the active server ---------- */
+    function watch() {
+        /* the site's own limit popups name the server that failed — record it */
+        ['openWriteLimitModal', 'openReadLimitModal'].forEach(function (name) {
+            var orig = window[name];
+            if (typeof orig !== 'function' || orig._srvWrapped) return;
+            var wrapped = function (e, dbIndex) {
+                try {
+                    if (dbIndex == null) maybeAutoMove((e && e.code) || 'resource-exhausted');
+                    else if (typeof dbIndex === 'number') mark('msg' + (dbIndex + 1), classify(e || { code: 'resource-exhausted' }), (e && e.code) || '');
+                } catch (err) {}
+                return orig.apply(this, arguments);
+            };
+            wrapped._srvWrapped = true;
+            window[name] = wrapped;
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+            var r = ev && ev.reason;
+            var code = String((r && r.code) || '').toLowerCase();
+            if (/resource-exhausted/.test(code)) maybeAutoMove(r.code);
+        });
+        setInterval(function () {
+            if (document.hidden) return;
+            var id = activeId();
+            var d = dbFor(id);
+            if (!d) return;
+            withTimeout(d.collection(BROADCAST[0]).doc(BROADCAST[1]).get({ source: 'server' }), 12000)
+                .then(function (snap) {
+                    health[id] = { state: 'ok', code: '', at: nowMs() };
+                    saveHealth(); paintPill();
+                    var data = snap && snap.exists ? snap.data() : null;
+                    if (data && data.dataServer && data.dataServer !== id && data.at && nowMs() - data.at < 24 * 3600 * 1000) {
+                        offerFollow(data.dataServer);
+                    }
+                })
+                .catch(function (e) {
+                    var st = classify(e);
+                    health[id] = { state: st, code: String((e && e.code) || ''), at: nowMs() };
+                    saveHealth(); paintPill(); paintPanelList();
+                    if (st === 'full' || st === 'offline') maybeAutoMove((e && e.code) || '');
+                });
+        }, BEAT_MS);
+    }
+
+    function offerFollow(id) {
+        if (!dbFor(id)) return;
+        var skip = lsGet(LS_FOLLOW_SKIP, '');
+        if (skip === id) return;
+        if (busy || autoTimer) return;
+        banner('Everyone else is on ' + labelFor(id) + '. Follow them onto the same server?', {
+            label: 'Follow',
+            fn: function () {
+                banner(null);
+                switchData(id, { copy: true });
+            }
+        });
+        var b = $('srvBanner');
+        if (b) {
+            var no = el('button', '', 'Not now');
+            no.style.cssText = 'background:transparent;border:1px solid #5a3fa8;color:#cbb6ff;font:600 12px system-ui,sans-serif;padding:7px 12px;border-radius:8px;cursor:pointer;';
+            no.onclick = function () { lsSet(LS_FOLLOW_SKIP, id); banner(null); };
+            b.appendChild(no);
+        }
+    }
+
+    /* ---------- boot ---------- */
+    function boot() {
+        styles();
+        /* build the panel up front so showView('servers') always has somewhere to land */
+        try { panelHost(); paintPanelList(); } catch (e) {}
+        try { paintPill(); } catch (e) {}
+        var tries = 0;
+        var t = setInterval(function () {
+            var nav = injectNav();
+            try { ensureConsoleEntry(); } catch (e) {}
+            if ((nav && $('ppServers')) || ++tries > 80) clearInterval(t);
+        }, 250);
+        setTimeout(function () { try { paintPill(); } catch (e) {} }, 2500);
+        setTimeout(function () {
+            try {
+                if (activeId() !== 'main') toast('This device is on ' + labelFor(activeId()) + '.');
+            } catch (e) {}
+            watch();
+        }, 3000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) paintPill(); });
+    }
+
+    window.Sp1derServers = {
+        installed: true,
+        version: VERSION,
+        open: open,
+        switchData: switchData,
+        switchChat: switchChat,
+        probe: probe,
+        probeAll: probeAll,
+        registry: registry,
+        activeId: activeId,
+        health: function () { return health; },
+        stateOf: stateOf,
+        banner: banner
+    };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+})();

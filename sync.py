@@ -5,6 +5,7 @@ import io
 MODULES = [
     ('bootai.js', 'bootAImodule', '<!-- Boot AI - site control panel + synced boot sequence (module) -->'),
     ('arcade.js', 'arcadeModule', '<!-- Fishes Arcade - sidebar tab, fishcoin duels and the wins leaderboard (module) -->'),
+    ('servers.js', 'serversModule', '<!-- Server Control - move the whole site to another server when one fills up (module) -->'),
 ]
 
 for fname, sid, comment in MODULES:
