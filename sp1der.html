@@ -18169,6 +18169,27 @@ initAegisChat=async function(){
             try { window.open(storeUrl(), '_blank', 'noopener'); }
             catch (e) { toast('Allow popups, or open store.html directly.'); }
         };
+        /* if the store page cannot be embedded (hosting that does not serve it,
+           or a blocked frame) fall back to the direct checkout links */
+        setTimeout(function () {
+            var f = $('ppShopFrame');
+            if (!f || !$('ppShop')) return;
+            var empty = false;
+            try {
+                var doc = f.contentDocument;
+                empty = !doc || !doc.body || doc.body.children.length === 0;
+            } catch (e) { empty = false; }
+            if (!empty) return;
+            var host = f.parentNode;
+            host.innerHTML = '<div style="padding:18px;font-size:.82rem;line-height:1.6;">'
+                + '<b>Checkout links</b>'
+                + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px;">'
+                + [['Pro — $6', 'https://square.link/u/ARRmwtvx'], ['Ultra — $12', 'https://square.link/u/Dsu726AK'], ['1,000 credits — $4.99', 'https://square.link/u/aJQX8EHm'], ['2,500 credits — $9.99', 'https://square.link/u/h7Vb73T4'], ['7,500 credits — $20', 'https://square.link/u/kLWGdZj0'], ['20,000 credits — $35', 'https://square.link/u/4zGnpP3A']]
+                    .map(function (r) { return '<a class="pp-buy" style="text-align:center;text-decoration:none;" href="' + r[1] + '" target="_blank" rel="noopener">' + r[0] + '</a>'; }).join('')
+                + '</div>'
+                + '<p class="pp-mnote" style="margin-top:12px;">Online orders are favored — bonus credits and priority handling. Cash orders get no bonus.</p>'
+                + '</div>';
+        }, 3500);
         if (opts.tier && tab) setTimeout(function () {
             try { var f = $('ppShopFrame'); if (f && f.contentWindow) f.contentWindow.postMessage({ sp1derTier: opts.tier }, '*'); } catch (e) {}
         }, 600);
