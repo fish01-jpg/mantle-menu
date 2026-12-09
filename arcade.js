@@ -26,7 +26,8 @@
     var VERSION = '2.0.0';
     var START_COINS = 5;
     var COIN_SECONDS = 600;                 /* 10 active minutes per fishcoin */
-    var DUEL_COOLDOWN_MS = 10 * 60 * 1000;
+    var DUEL_COOLDOWN_MS = 0;              /* no wait between duels */
+    var COINS_PER_TICK = 10;               /* fishcoins handed out each interval */
     var OPEN_TTL_MS = 10 * 60 * 1000;
     var LOCK_MS = 3 * 60 * 1000;
     var MAX_STAKE = 50;
@@ -163,11 +164,11 @@
                 var snap = await tx.get(ref);
                 var d = snap.exists ? (snap.data() || {}) : {};
                 var total = num(d.activeSecTotal), base = num(d.coinSecBase);
-                var earn = Math.floor((total - base) / COIN_SECONDS);
+                var earn = Math.floor((total - base) / COIN_SECONDS) * COINS_PER_TICK;
                 if (earn > 0) {
                     tx.set(ref, {
                         coins: num(d.coins) + earn,
-                        coinSecBase: base + earn * COIN_SECONDS,
+                        coinSecBase: base + (earn / COINS_PER_TICK) * COIN_SECONDS,
                         lastCoinAt: nowMs()
                     }, { merge: true });
                 }
@@ -203,7 +204,7 @@
         setIf('arcWins', fmt(num(d.duelWins)));
         setIf('arcLosses', fmt(num(d.duelLosses)));
         setIf('arcCasinoWins', fmt(num(d.casinoWins)));
-        setIf('arcCoinHint', 'next coin in ' + clock(left * 1000));
+        setIf('arcCoinHint', 'next ' + COINS_PER_TICK + ' in ' + clock(left * 1000));
         var bar = $('arcCoinBar');
         if (bar) bar.style.width = Math.round((into / COIN_SECONDS) * 100) + '%';
         var cdEl = $('arcCooldown');
@@ -617,7 +618,7 @@
         var side = sideOf(d); if (!side) return;
         var col = duelsCol(); if (!col) return;
         var dref = col.doc(d.id);
-        n = Math.max(1, Math.min(5, Math.round(num(n))));
+        n = Math.max(1, Math.min(10, Math.round(num(n))));
         try {
             await fdb().runTransaction(async function (tx) {
                 var snap = await tx.get(dref);
@@ -627,7 +628,7 @@
                 if (picks[side] !== undefined) return;
                 picks[side] = n;
                 if (picks.host !== undefined && picks.guest !== undefined) {
-                    var roll = 1 + (Math.abs(num(dd.startAt)) % 5);
+                    var roll = 1 + (Math.abs(num(dd.startAt)) % 10);
                     var dh = Math.abs(picks.host - roll), dg = Math.abs(picks.guest - roll);
                     if (dh === dg) return settle(tx, dref, dd, 'draw');
                     return settle(tx, dref, dd, dh < dg ? 'host' : 'guest');
@@ -1361,7 +1362,7 @@
             '<div class="arc-wrap">',
             '  <section class="arc-hero">',
             '    <h1><span class="fish">🐟</span> Fishes Arcade <span class="arc-pill">v2.0</span></h1>',
-            '    <p>Stake fishcoins, duel anyone on sp1der, and take the pot. Challenges can be opened to the whole site or sent straight at one person — they get a popup wherever they are. Earn one fishcoin for every ten minutes you are active.</p>',
+            '    <p>Stake fishcoins, duel anyone on sp1der, and take the pot. Challenges can be opened to the whole site or sent straight at one person — they get a popup wherever they are. You get 10 fishcoins every ten minutes you are active — no waiting to play.</p>',
             '    <div class="arc-wallet">',
             '      <div class="arc-stat gold"><b id="arcCoins">0</b><span>fishcoins</span></div>',
             '      <div class="arc-stat cred"><b id="arcCredits">0</b><span>credits</span></div>',
@@ -1409,7 +1410,7 @@
             '        </section>',
             '        <section class="arc-card">',
             '          <h2>Open challenges</h2>',
-            '          <p class="sub">Anyone can accept these. Ten minute cooldown after a duel ends.</p>',
+            '          <p class="sub">Anyone can accept these. Play as many duels as you like, back to back.</p>',
             '          <div id="arcLobby" class="arc-list"></div>',
             '        </section>',
             '      </div>',
@@ -1895,7 +1896,7 @@
             + '<h3>' + (win ? 'You took the pot' : draw ? 'Draw — stakes returned' : 'You lost this one') + '</h3>'
             + '<p class="arc-small">' + esc(g.label) + ' · ' + (win ? '+' : draw ? '±' : '−') + num(d.stake) + ' fishcoins</p>'
             + '</div>'
-            + '<div class="arc-note">Ten minute cooldown before your next duel. Open challenges show up for everyone while you wait.</div>';
+            + '<div class="arc-note">No cooldown between duels — stake again whenever you are ready. Open challenges show up for everyone.</div>';
     }
 
     function playerLabel(d, side) {
@@ -1946,9 +1947,9 @@
             var had = picks[side] !== undefined;
             var nums = '';
             for (var i = 1; i <= 10; i++) nums += '<button class="arc-btn tiny' + (picks[side] === i ? ' gold' : '') + '" data-pick="' + i + '"' + (had ? ' disabled' : '') + '>' + i + '</button>';
-            return '<div class="arc-total">' + (had ? 'Locked in ' + picks[side] + ' — waiting on your opponent' : 'Pick a number, low roll wins') + '</div>'
+            return '<div class="arc-total">' + (had ? 'Locked in ' + picks[side] + ' — waiting on your opponent' : 'Pick a number, closest to the roll wins') + '</div>'
                 + '<div class="arc-picks">' + nums + '</div>'
-                + '<div class="arc-note">Both players roll a ten sided die. Lowest roll takes the pot, matching rolls are a draw.</div>';
+                + '<div class="arc-note">Both players roll a ten sided die. Closest to the roll takes the pot, matching rolls are a draw.</div>';
         }
         if (d.game === 'coinflip') {
             var flipping = d.status === 'playing';
@@ -2201,7 +2202,19 @@
         fillTargets();
     }
 
+    /* timers are owned by the module so a second sign in cannot stack them */
+    function every(fn, ms) {
+        var id = setInterval(fn, ms);
+        (S.timers || (S.timers = [])).push(id);
+        return id;
+    }
+    function stopTimers() {
+        (S.timers || []).forEach(function (id) { try { clearInterval(id); } catch (e) { } });
+        S.timers = [];
+    }
+
     function onAuth(user) {
+        stopTimers();
         try {
             Object.keys(S.unsub).forEach(function (k) { try { S.unsub[k] && S.unsub[k](); } catch (e) { } S.unsub[k] = null; });
         } catch (e) { }
@@ -2218,9 +2231,9 @@
             awardCoins();
         });
         fillTargets();
-        setInterval(function () { fillTargets(); }, 20000);
-        setInterval(function () { awardCoins(); }, 60000);
-        setInterval(function () {
+        every(function () { fillTargets(); }, 20000);
+        every(function () { awardCoins(); }, 60000);
+        every(function () {
             if (S.tab === 'board') refreshLeaders();
         }, 45000);
         resumeActiveDuel();
@@ -2238,7 +2251,26 @@
         }).observe(p, { attributes: true, attributeFilter: ['class'] });
     }
 
+    /* Firestore only pushes on writes, so a clock driven game has to repaint
+       locally or the lamp never turns green and the table looks frozen. */
+    var _reflexLive = null;
+    function gameTick() {
+        var d = S.duel;
+        if (!d || d.status !== 'playing' || d.game !== 'reflex') { _reflexLive = null; return; }
+        var panel = document.getElementById('panel-arcade');
+        var visible = S.overlay || (panel && panel.classList && panel.classList.contains('active'));
+        if (!visible) return;
+        var live = nowMs() >= num(d.signalAt);
+        if (live !== _reflexLive) { _reflexLive = live; renderRoom(); }
+    }
+    function startTick() {
+        if (S._tickStarted) return;
+        S._tickStarted = true;
+        setInterval(function () { try { gameTick(); } catch (e) { } }, 300);
+    }
+
     function boot() {
+        startTick();
         injectCss();
         injectNav();
         var tries = 0;

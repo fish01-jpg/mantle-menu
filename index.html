@@ -3661,7 +3661,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.6.0';
+        const APP_VERSION = '5.6.1';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -9359,6 +9359,19 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            {"version": "5.6.1", "date": "2026-12-09", "author": "Perplexity", "title": "Store runs in the page, coins instead of a cooldown, live reaction duels", "changes": [
+                "Store:",
+                "The shop now renders the real store page inside the modal, markup and styling included, instead of loading it from a URL in a frame.",
+                "The online-orders note stays at the top of the shop, and the store page itself is unchanged for anyone who opens it directly.",
+                "Fishcoins:",
+                "The ten minute timer now pays 10 fishcoins each time instead of 1, shown as \"next 10 in\" on the wallet.",
+                "The ten minute duel cooldown is gone. You can start another duel as soon as the last one settles.",
+                "Duels:",
+                "Reaction duels repaint locally, so the light turns green and the Tap button appears without waiting for a database write.",
+                "Lucky Pick rolls a ten sided die to match its 1-10 board, and the copy says closest to the roll instead of lowest.",
+                "Stability:",
+                "Timers are owned by the arcade module and cleared on every sign in change, so they can no longer stack up and stall the page."
+            ]},
             {"version": "5.6.0", "date": "2026-12-09", "author": "Perplexity", "title": "Fishes Arcade 2.0, casino floor, direct duels and the real store", "changes": [
                 "Fishes Arcade:",
                 "The arcade is one module now. index.html and sp1der.html no longer ship two copies of the same script.",
@@ -18133,13 +18146,6 @@ initAegisChat=async function(){
     /* v5.6.0: the shop now renders the real store page (store.html) instead of a
        hand-built pack grid, so the tiers and credit packs always match what is
        actually for sale. Online orders are flagged as the favored path. */
-    function storeUrl() {
-        try {
-            var u = new URL('store.html', location.href);
-            u.searchParams.set('embed', '1');
-            return u.href;
-        } catch (e) { return 'store.html'; }
-    }
     function openShop(opts) {
         opts = opts || {};
         if ($('ppShop')) return;
@@ -18154,46 +18160,45 @@ initAegisChat=async function(){
             + '<div style="border:1px solid rgba(255,45,85,.55);background:linear-gradient(120deg,rgba(255,45,85,.14),rgba(0,0,0,.25));border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:.78rem;line-height:1.55;">'
             + '<b style="color:#ff6b8a;letter-spacing:.4px;">ONLINE ORDERS ARE FAVORED.</b> Ordering here on the site is the fast lane — online orders get bonus credits on top of the purchase and are applied first. Paying cash still works, but it is handled by hand, takes longer, and does not include the online bonus.'
             + '</div>'
-            + '<div style="border:1px solid var(--border);border-radius:14px;overflow:hidden;background:#0b0b0f;">'
-            + '<iframe id="ppShopFrame" title="sp1der store" src="' + storeUrl() + '" style="width:100%;height:min(66vh,720px);border:0;display:block;background:#0b0b0f;"></iframe>'
-            + '</div>'
-            + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;">'
-            + '<button class="pp-buy" type="button" id="ppShopOpenTab" style="flex:0 0 auto;">Open store in a new tab</button>'
-            + '<span class="pp-mnote" style="margin:0;">Put your sp1der username or email at checkout so the order lands on the right account. Tier claims: <code>/claimtier &lt;order number&gt;</code>.</span>'
-            + '</div>'
+            + '<div id="ppShopMount" style="border:1px solid var(--border);border-radius:14px;overflow:auto;background:#0b0b0f;max-height:min(70vh,720px);"></div>'
+            + '<p class="pp-mnote" style="margin:12px 0 0;">Put your sp1der username or email at checkout so the order lands on the right account. Tier claims: <code>/claimtier &lt;order number&gt;</code>.</p>'
             + '</div>';
         document.body.appendChild(modal);
         modal.addEventListener('click', function (e) { if (e.target === modal) modal.remove(); });
         var x = qs('.pp-x', modal); if (x) x.onclick = function () { modal.remove(); };
-        var tab = $('ppShopOpenTab');
-        if (tab) tab.onclick = function () {
-            try { window.open(storeUrl().replace(/([?&])embed=1&?/, function (m, p1) { return p1 === '?' ? '' : ''; }).replace(/\?$/, ''), '_blank', 'noopener'); }
-            catch (e) { toast('Allow popups, or open store.html directly.'); }
+        mountStore(opts.tier);
+    }
+
+    /* the shop renders store.html's real markup + CSS inside a shadow root, so
+       it runs in-page instead of loading a URL in a frame */
+    function mountStore(tier) {
+        var mount = $('ppShopMount');
+        if (!mount) return;
+        var tpl = document.getElementById('sp1derStoreTpl');
+        if (!tpl) { mount.innerHTML = shopLinksHtml(); return; }
+        var html = tpl.innerHTML;
+        var root = null;
+        try { root = mount.shadowRoot || mount.attachShadow({ mode: 'open' }); } catch (e) { root = null; }
+        if (root) root.innerHTML = html;
+        else mount.innerHTML = html;
+        var scope = root || mount;
+        var goTier = function () {
+            if (!tier) return;
+            var sec = scope.querySelector ? scope.querySelector('section') : null;
+            if (sec && sec.scrollIntoView) { try { sec.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { } }
         };
-        /* if the store page cannot be embedded (hosting that does not serve it,
-           or a blocked frame) fall back to the direct checkout links */
-        setTimeout(function () {
-            var f = $('ppShopFrame');
-            if (!f || !$('ppShop')) return;
-            var empty = false;
-            try {
-                var doc = f.contentDocument;
-                empty = !doc || !doc.body || doc.body.children.length === 0;
-            } catch (e) { empty = false; }
-            if (!empty) return;
-            var host = f.parentNode;
-            host.innerHTML = '<div style="padding:18px;font-size:.82rem;line-height:1.6;">'
-                + '<b>Checkout links</b>'
-                + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px;">'
-                + [['Pro — $6', 'https://square.link/u/ARRmwtvx'], ['Ultra — $12', 'https://square.link/u/Dsu726AK'], ['1,000 credits — $4.99', 'https://square.link/u/aJQX8EHm'], ['2,500 credits — $9.99', 'https://square.link/u/h7Vb73T4'], ['7,500 credits — $20', 'https://square.link/u/kLWGdZj0'], ['20,000 credits — $35', 'https://square.link/u/4zGnpP3A']]
-                    .map(function (r) { return '<a class="pp-buy" style="text-align:center;text-decoration:none;" href="' + r[1] + '" target="_blank" rel="noopener">' + r[0] + '</a>'; }).join('')
-                + '</div>'
-                + '<p class="pp-mnote" style="margin-top:12px;">Online orders are favored — bonus credits and priority handling. Cash orders get no bonus.</p>'
-                + '</div>';
-        }, 3500);
-        if (opts.tier && tab) setTimeout(function () {
-            try { var f = $('ppShopFrame'); if (f && f.contentWindow) f.contentWindow.postMessage({ sp1derTier: opts.tier }, '*'); } catch (e) {}
-        }, 600);
+        setTimeout(goTier, 120);
+    }
+
+    function shopLinksHtml() {
+        return '<div style="padding:18px;font-size:.82rem;line-height:1.6;">'
+            + '<b>Checkout links</b>'
+            + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px;">'
+            + [['Pro — $6', 'https://square.link/u/ARRmwtvx'], ['Ultra — $12', 'https://square.link/u/Dsu726AK'], ['1,000 credits — $4.99', 'https://square.link/u/aJQX8EHm'], ['2,500 credits — $9.99', 'https://square.link/u/h7Vb73T4'], ['7,500 credits — $20', 'https://square.link/u/kLWGdZj0'], ['20,000 credits — $35', 'https://square.link/u/4zGnpP3A']]
+                .map(function (r) { return '<a class="pp-buy" style="text-align:center;text-decoration:none;" href="' + r[1] + '" target="_blank" rel="noopener">' + r[0] + '</a>'; }).join('')
+            + '</div>'
+            + '<p class="pp-mnote" style="margin-top:12px;">Online orders are favored — bonus credits and priority handling. Cash orders get no bonus.</p>'
+            + '</div>';
     }
 
     /* ================================================================
@@ -21254,7 +21259,8 @@ initAegisChat=async function(){
     var VERSION = '2.0.0';
     var START_COINS = 5;
     var COIN_SECONDS = 600;                 /* 10 active minutes per fishcoin */
-    var DUEL_COOLDOWN_MS = 10 * 60 * 1000;
+    var DUEL_COOLDOWN_MS = 0;              /* no wait between duels */
+    var COINS_PER_TICK = 10;               /* fishcoins handed out each interval */
     var OPEN_TTL_MS = 10 * 60 * 1000;
     var LOCK_MS = 3 * 60 * 1000;
     var MAX_STAKE = 50;
@@ -21391,11 +21397,11 @@ initAegisChat=async function(){
                 var snap = await tx.get(ref);
                 var d = snap.exists ? (snap.data() || {}) : {};
                 var total = num(d.activeSecTotal), base = num(d.coinSecBase);
-                var earn = Math.floor((total - base) / COIN_SECONDS);
+                var earn = Math.floor((total - base) / COIN_SECONDS) * COINS_PER_TICK;
                 if (earn > 0) {
                     tx.set(ref, {
                         coins: num(d.coins) + earn,
-                        coinSecBase: base + earn * COIN_SECONDS,
+                        coinSecBase: base + (earn / COINS_PER_TICK) * COIN_SECONDS,
                         lastCoinAt: nowMs()
                     }, { merge: true });
                 }
@@ -21431,7 +21437,7 @@ initAegisChat=async function(){
         setIf('arcWins', fmt(num(d.duelWins)));
         setIf('arcLosses', fmt(num(d.duelLosses)));
         setIf('arcCasinoWins', fmt(num(d.casinoWins)));
-        setIf('arcCoinHint', 'next coin in ' + clock(left * 1000));
+        setIf('arcCoinHint', 'next ' + COINS_PER_TICK + ' in ' + clock(left * 1000));
         var bar = $('arcCoinBar');
         if (bar) bar.style.width = Math.round((into / COIN_SECONDS) * 100) + '%';
         var cdEl = $('arcCooldown');
@@ -21845,7 +21851,7 @@ initAegisChat=async function(){
         var side = sideOf(d); if (!side) return;
         var col = duelsCol(); if (!col) return;
         var dref = col.doc(d.id);
-        n = Math.max(1, Math.min(5, Math.round(num(n))));
+        n = Math.max(1, Math.min(10, Math.round(num(n))));
         try {
             await fdb().runTransaction(async function (tx) {
                 var snap = await tx.get(dref);
@@ -21855,7 +21861,7 @@ initAegisChat=async function(){
                 if (picks[side] !== undefined) return;
                 picks[side] = n;
                 if (picks.host !== undefined && picks.guest !== undefined) {
-                    var roll = 1 + (Math.abs(num(dd.startAt)) % 5);
+                    var roll = 1 + (Math.abs(num(dd.startAt)) % 10);
                     var dh = Math.abs(picks.host - roll), dg = Math.abs(picks.guest - roll);
                     if (dh === dg) return settle(tx, dref, dd, 'draw');
                     return settle(tx, dref, dd, dh < dg ? 'host' : 'guest');
@@ -22589,7 +22595,7 @@ initAegisChat=async function(){
             '<div class="arc-wrap">',
             '  <section class="arc-hero">',
             '    <h1><span class="fish">🐟</span> Fishes Arcade <span class="arc-pill">v2.0</span></h1>',
-            '    <p>Stake fishcoins, duel anyone on sp1der, and take the pot. Challenges can be opened to the whole site or sent straight at one person — they get a popup wherever they are. Earn one fishcoin for every ten minutes you are active.</p>',
+            '    <p>Stake fishcoins, duel anyone on sp1der, and take the pot. Challenges can be opened to the whole site or sent straight at one person — they get a popup wherever they are. You get 10 fishcoins every ten minutes you are active — no waiting to play.</p>',
             '    <div class="arc-wallet">',
             '      <div class="arc-stat gold"><b id="arcCoins">0</b><span>fishcoins</span></div>',
             '      <div class="arc-stat cred"><b id="arcCredits">0</b><span>credits</span></div>',
@@ -22637,7 +22643,7 @@ initAegisChat=async function(){
             '        </section>',
             '        <section class="arc-card">',
             '          <h2>Open challenges</h2>',
-            '          <p class="sub">Anyone can accept these. Ten minute cooldown after a duel ends.</p>',
+            '          <p class="sub">Anyone can accept these. Play as many duels as you like, back to back.</p>',
             '          <div id="arcLobby" class="arc-list"></div>',
             '        </section>',
             '      </div>',
@@ -23123,7 +23129,7 @@ initAegisChat=async function(){
             + '<h3>' + (win ? 'You took the pot' : draw ? 'Draw — stakes returned' : 'You lost this one') + '</h3>'
             + '<p class="arc-small">' + esc(g.label) + ' · ' + (win ? '+' : draw ? '±' : '−') + num(d.stake) + ' fishcoins</p>'
             + '</div>'
-            + '<div class="arc-note">Ten minute cooldown before your next duel. Open challenges show up for everyone while you wait.</div>';
+            + '<div class="arc-note">No cooldown between duels — stake again whenever you are ready. Open challenges show up for everyone.</div>';
     }
 
     function playerLabel(d, side) {
@@ -23174,9 +23180,9 @@ initAegisChat=async function(){
             var had = picks[side] !== undefined;
             var nums = '';
             for (var i = 1; i <= 10; i++) nums += '<button class="arc-btn tiny' + (picks[side] === i ? ' gold' : '') + '" data-pick="' + i + '"' + (had ? ' disabled' : '') + '>' + i + '</button>';
-            return '<div class="arc-total">' + (had ? 'Locked in ' + picks[side] + ' — waiting on your opponent' : 'Pick a number, low roll wins') + '</div>'
+            return '<div class="arc-total">' + (had ? 'Locked in ' + picks[side] + ' — waiting on your opponent' : 'Pick a number, closest to the roll wins') + '</div>'
                 + '<div class="arc-picks">' + nums + '</div>'
-                + '<div class="arc-note">Both players roll a ten sided die. Lowest roll takes the pot, matching rolls are a draw.</div>';
+                + '<div class="arc-note">Both players roll a ten sided die. Closest to the roll takes the pot, matching rolls are a draw.</div>';
         }
         if (d.game === 'coinflip') {
             var flipping = d.status === 'playing';
@@ -23429,7 +23435,19 @@ initAegisChat=async function(){
         fillTargets();
     }
 
+    /* timers are owned by the module so a second sign in cannot stack them */
+    function every(fn, ms) {
+        var id = setInterval(fn, ms);
+        (S.timers || (S.timers = [])).push(id);
+        return id;
+    }
+    function stopTimers() {
+        (S.timers || []).forEach(function (id) { try { clearInterval(id); } catch (e) { } });
+        S.timers = [];
+    }
+
     function onAuth(user) {
+        stopTimers();
         try {
             Object.keys(S.unsub).forEach(function (k) { try { S.unsub[k] && S.unsub[k](); } catch (e) { } S.unsub[k] = null; });
         } catch (e) { }
@@ -23446,9 +23464,9 @@ initAegisChat=async function(){
             awardCoins();
         });
         fillTargets();
-        setInterval(function () { fillTargets(); }, 20000);
-        setInterval(function () { awardCoins(); }, 60000);
-        setInterval(function () {
+        every(function () { fillTargets(); }, 20000);
+        every(function () { awardCoins(); }, 60000);
+        every(function () {
             if (S.tab === 'board') refreshLeaders();
         }, 45000);
         resumeActiveDuel();
@@ -23466,7 +23484,26 @@ initAegisChat=async function(){
         }).observe(p, { attributes: true, attributeFilter: ['class'] });
     }
 
+    /* Firestore only pushes on writes, so a clock driven game has to repaint
+       locally or the lamp never turns green and the table looks frozen. */
+    var _reflexLive = null;
+    function gameTick() {
+        var d = S.duel;
+        if (!d || d.status !== 'playing' || d.game !== 'reflex') { _reflexLive = null; return; }
+        var panel = document.getElementById('panel-arcade');
+        var visible = S.overlay || (panel && panel.classList && panel.classList.contains('active'));
+        if (!visible) return;
+        var live = nowMs() >= num(d.signalAt);
+        if (live !== _reflexLive) { _reflexLive = live; renderRoom(); }
+    }
+    function startTick() {
+        if (S._tickStarted) return;
+        S._tickStarted = true;
+        setInterval(function () { try { gameTick(); } catch (e) { } }, 300);
+    }
+
     function boot() {
+        startTick();
         injectCss();
         injectNav();
         var tries = 0;
@@ -23609,4 +23646,94 @@ initAegisChat=async function(){
     };
 })();
 </script>
+<!--SP1DER_STORE_START-->
+<template id="sp1derStoreTpl">
+<style>
+:host{--bg:#0b0b0f;--ink:#f3f1ff;--mute:#9a97ad;--red:#ff2d55;--line:#26242f}
+*{box-sizing:border-box;margin:0}
+:host{display:block;background:radial-gradient(1200px 600px at 50% -10%,#2a0a16 0%,var(--bg) 60%);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;min-height:100vh}
+.hero{position:relative;text-align:center;padding:96px 24px 64px;overflow:hidden}
+.web{position:absolute;left:50%;top:50%;width:640px;transform:translate(-50%,-50%);color:var(--red);opacity:.14}
+.eyebrow{position:relative;font-size:14px;letter-spacing:.4em;text-transform:uppercase;color:var(--red)}
+h1{position:relative;font-family:'Unbounded',sans-serif;font-size:clamp(64px,13vw,150px);letter-spacing:-.02em;line-height:1;margin:12px 0 20px;text-shadow:0 0 40px rgba(255,45,85,.35)}
+.lede{position:relative;max-width:520px;margin:0 auto;color:var(--mute);font-size:17px;line-height:1.5}
+main{max-width:980px;margin:0 auto;padding:0 24px 80px}
+section{margin-top:56px}
+h2{font-family:'Unbounded',sans-serif;font-size:22px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:20px;display:flex;gap:12px;align-items:baseline}
+h2 span{color:var(--red);font-size:14px}
+.grid{display:grid;gap:16px}
+.tiers{grid-template-columns:repeat(2,1fr)}
+.credits{grid-template-columns:repeat(4,1fr)}
+.card{position:relative;background:#14131a;border:1px solid var(--line);border-radius:20px;padding:28px 24px;display:flex;flex-direction:column;gap:6px;transition:transform .2s,border-color .2s}
+.card:hover{transform:translateY(-4px);border-color:var(--red)}
+.card.hot{border-color:var(--red);background:linear-gradient(160deg,#2a0a16,#14131a 70%)}
+.tag{position:absolute;top:-11px;left:20px;background:var(--red);color:#fff;font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:4px 10px;border-radius:999px}
+h3{font-family:'Unbounded',sans-serif;font-size:28px}
+.tiers h3{font-size:40px}
+.unit,.note{color:var(--mute);font-size:14px}
+.price{font-size:32px;margin:10px 0 18px}
+.tiers .price{font-size:48px}
+.btn{margin-top:auto;display:block;text-align:center;background:var(--ink);color:#0b0b0f;text-decoration:none;font-weight:700;padding:14px;border-radius:999px;transition:background .2s,color .2s}
+.btn:hover,.hot .btn{background:var(--red);color:#fff}
+.fine{margin-top:48px;text-align:center;color:var(--mute);font-size:13px}
+@media screen and (max-width:760px){.credits{grid-template-columns:repeat(2,1fr)}.tiers{grid-template-columns:1fr}}
+@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{break-inside:avoid}}
+
+.backbar{position:sticky;top:0;z-index:9;display:flex;align-items:center;gap:12px;padding:14px 24px;backdrop-filter:blur(10px);background:rgba(11,11,15,.72);border-bottom:1px solid var(--line)}
+.backbar a{color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:8px 16px;transition:border-color .2s,color .2s}
+.backbar a:hover{border-color:var(--red);color:var(--red)}
+.backbar .crumb{color:var(--mute);font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.promo{margin:28px auto 0;max-width:980px;padding:0 24px}
+.promo div{border:1px solid var(--red);background:linear-gradient(120deg,rgba(255,45,85,.16),rgba(20,19,26,.6) 60%);border-radius:18px;padding:18px 22px;display:flex;gap:14px;align-items:flex-start}
+.promo b{color:var(--red);letter-spacing:.04em}
+.promo p{color:var(--ink);font-size:14px;line-height:1.55}
+.promo .tagpill{flex-shrink:0;background:var(--red);color:#fff;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:5px 11px;border-radius:999px;margin-top:2px}
+.embed .promo{display:none;}
+
+.promo{display:none}
+.backbar{display:none}
+.sp1der-store-body{padding-bottom:8px}
+</style>
+<div class="sp1der-store-body">
+<div class="backbar"><a href="index.html">&larr; Back to sp1der</a><span class="crumb">Store &middot; tiers &amp; credits</span></div>
+<div class="promo"><div><span class="tagpill">Heads up</span><p><b>Online orders are favored.</b> Buying here on the site is the fast lane &mdash; online orders get bonus credits on top of what you buy and jump the queue. Paying with cash takes longer, is applied by hand, and <b>does not</b> include the online bonus. Order online when you can.</p></div></div>
+<header class="hero">
+  <svg class="web" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1">
+  <line x1="200" y1="0" x2="200" y2="400"/><line x1="0" y1="200" x2="400" y2="200"/><line x1="58" y1="58" x2="342" y2="342"/><line x1="342" y1="58" x2="58" y2="342"/>
+  <polygon points="200,40 313,87 360,200 313,313 200,360 87,313 40,200 87,87"/>
+  <polygon points="200,90 278,122 310,200 278,278 200,310 122,278 90,200 122,122"/>
+  <polygon points="200,140 242,158 260,200 242,242 200,260 158,242 140,200 158,158"/></g></svg>
+  <p class="eyebrow">Welcome to</p>
+  <h1>SP1DER</h1>
+  <p class="lede">Level up your account. Pick a tier or stock up on credits. Checkout is secure and handled by Square. Online orders are favored and come with bonus credits.</p>
+</header>
+<main>
+  <section>
+    <h2><span>01</span> Tiers</h2>
+    <div class="grid tiers">
+      <article class="card">
+        <h3>Pro</h3><p class="price">$6</p><p class="note">One-time purchase</p>
+        <a class="btn" href="https://square.link/u/ARRmwtvx" target="_blank" rel="noopener">Get Pro</a>
+      </article>
+      <article class="card hot">
+        <p class="tag">Top tier</p>
+        <h3>Ultra</h3><p class="price">$12</p><p class="note">One-time purchase</p>
+        <a class="btn" href="https://square.link/u/Dsu726AK" target="_blank" rel="noopener">Get Ultra</a>
+      </article>
+    </div>
+  </section>
+  <section>
+    <h2><span>02</span> Credits</h2>
+    <div class="grid credits">
+      <article class="card"><h3>1,000</h3><p class="unit">credits</p><p class="price">$4.99</p><a class="btn" href="https://square.link/u/aJQX8EHm" target="_blank" rel="noopener">Buy</a></article>
+      <article class="card"><h3>2,500</h3><p class="unit">credits</p><p class="price">$9.99</p><a class="btn" href="https://square.link/u/h7Vb73T4" target="_blank" rel="noopener">Buy</a></article>
+      <article class="card"><h3>7,500</h3><p class="unit">credits</p><p class="price">$20</p><a class="btn" href="https://square.link/u/kLWGdZj0" target="_blank" rel="noopener">Buy</a></article>
+      <article class="card hot"><p class="tag">Biggest pack</p><h3>20,000</h3><p class="unit">credits</p><p class="price">$35</p><a class="btn" href="https://square.link/u/4zGnpP3A" target="_blank" rel="noopener">Buy</a></article>
+    </div>
+  </section>
+  <p class="fine">Enter your Sp1der username or email at checkout so we can add your purchase. Sales tax applies.</p>
+</main>
+</div>
+</template>
+<!--SP1DER_STORE_END-->
 </body></html>
