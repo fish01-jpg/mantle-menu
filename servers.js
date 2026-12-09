@@ -232,7 +232,17 @@
         });
     }
 
+    var inflight = {};
     function probe(id) {
+        /* one probe per server at a time - the panel, the beat and the pill all
+           ask for the same health and used to stack up during a slow spell */
+        if (inflight[id]) return inflight[id];
+        var p = probeReal(id);
+        inflight[id] = p;
+        p.then(function () { delete inflight[id]; }, function () { delete inflight[id]; });
+        return p;
+    }
+    function probeReal(id) {
         var d = dbFor(id);
         if (!d) return Promise.resolve({ state: 'offline', ms: 0 });
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -965,6 +975,13 @@
         stateOf: stateOf,
         banner: banner
     };
+
+    /* leaving the page: stop the countdown and the background probes so a tab
+       that is being closed cannot keep firing requests */
+    window.addEventListener('pagehide', function () {
+        try { stopAuto(); } catch (e) {}
+        inflight = {};
+    });
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();

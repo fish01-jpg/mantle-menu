@@ -1,0 +1,81 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Welcome to Sp1der</title><link rel='preconnect' href='https://fonts.googleapis.com'><link href='https://fonts.googleapis.com/css2?family=Unbounded:wght@700&family=Space+Grotesk:wght@700&display=swap' rel='stylesheet'><style>
+
+
+:root{--bg:#0b0b0f;--ink:#f3f1ff;--mute:#9a97ad;--red:#ff2d55;--line:#26242f}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(1200px 600px at 50% -10%,#2a0a16 0%,var(--bg) 60%);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;min-height:100vh}
+.hero{position:relative;text-align:center;padding:96px 24px 64px;overflow:hidden}
+.web{position:absolute;left:50%;top:50%;width:640px;transform:translate(-50%,-50%);color:var(--red);opacity:.14}
+.eyebrow{position:relative;font-size:14px;letter-spacing:.4em;text-transform:uppercase;color:var(--red)}
+h1{position:relative;font-family:'Unbounded',sans-serif;font-size:clamp(64px,13vw,150px);letter-spacing:-.02em;line-height:1;margin:12px 0 20px;text-shadow:0 0 40px rgba(255,45,85,.35)}
+.lede{position:relative;max-width:520px;margin:0 auto;color:var(--mute);font-size:17px;line-height:1.5}
+main{max-width:980px;margin:0 auto;padding:0 24px 80px}
+section{margin-top:56px}
+h2{font-family:'Unbounded',sans-serif;font-size:22px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:20px;display:flex;gap:12px;align-items:baseline}
+h2 span{color:var(--red);font-size:14px}
+.grid{display:grid;gap:16px}
+.tiers{grid-template-columns:repeat(2,1fr)}
+.credits{grid-template-columns:repeat(4,1fr)}
+.card{position:relative;background:#14131a;border:1px solid var(--line);border-radius:20px;padding:28px 24px;display:flex;flex-direction:column;gap:6px;transition:transform .2s,border-color .2s}
+.card:hover{transform:translateY(-4px);border-color:var(--red)}
+.card.hot{border-color:var(--red);background:linear-gradient(160deg,#2a0a16,#14131a 70%)}
+.tag{position:absolute;top:-11px;left:20px;background:var(--red);color:#fff;font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:4px 10px;border-radius:999px}
+h3{font-family:'Unbounded',sans-serif;font-size:28px}
+.tiers h3{font-size:40px}
+.unit,.note{color:var(--mute);font-size:14px}
+.price{font-size:32px;margin:10px 0 18px}
+.tiers .price{font-size:48px}
+.btn{margin-top:auto;display:block;text-align:center;background:var(--ink);color:#0b0b0f;text-decoration:none;font-weight:700;padding:14px;border-radius:999px;transition:background .2s,color .2s}
+.btn:hover,.hot .btn{background:var(--red);color:#fff}
+.fine{margin-top:48px;text-align:center;color:var(--mute);font-size:13px}
+@media screen and (max-width:760px){.credits{grid-template-columns:repeat(2,1fr)}.tiers{grid-template-columns:1fr}}
+@media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{break-inside:avoid}}
+
+.backbar{position:sticky;top:0;z-index:9;display:flex;align-items:center;gap:12px;padding:14px 24px;backdrop-filter:blur(10px);background:rgba(11,11,15,.72);border-bottom:1px solid var(--line)}
+.backbar a{color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:8px 16px;transition:border-color .2s,color .2s}
+.backbar a:hover{border-color:var(--red);color:var(--red)}
+.backbar .crumb{color:var(--mute);font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.promo{margin:28px auto 0;max-width:980px;padding:0 24px}
+.promo div{border:1px solid var(--red);background:linear-gradient(120deg,rgba(255,45,85,.16),rgba(20,19,26,.6) 60%);border-radius:18px;padding:18px 22px;display:flex;gap:14px;align-items:flex-start}
+.promo b{color:var(--red);letter-spacing:.04em}
+.promo p{color:var(--ink);font-size:14px;line-height:1.55}
+.promo .tagpill{flex-shrink:0;background:var(--red);color:#fff;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:5px 11px;border-radius:999px;margin-top:2px}
+</style></head><body><div class="backbar"><a href="index.html">&larr; Back to sp1der</a><span class="crumb">Store &middot; tiers &amp; credits</span></div>
+<div class="promo"><div><span class="tagpill">Heads up</span><p><b>Online orders are favored.</b> Buying here on the site is the fast lane &mdash; online orders get bonus credits on top of what you buy and jump the queue. Paying with cash takes longer, is applied by hand, and <b>does not</b> include the online bonus. Order online when you can.</p></div></div>
+<header class="hero">
+  <svg class="web" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1">
+  <line x1="200" y1="0" x2="200" y2="400"/><line x1="0" y1="200" x2="400" y2="200"/><line x1="58" y1="58" x2="342" y2="342"/><line x1="342" y1="58" x2="58" y2="342"/>
+  <polygon points="200,40 313,87 360,200 313,313 200,360 87,313 40,200 87,87"/>
+  <polygon points="200,90 278,122 310,200 278,278 200,310 122,278 90,200 122,122"/>
+  <polygon points="200,140 242,158 260,200 242,242 200,260 158,242 140,200 158,158"/></g></svg>
+  <p class="eyebrow">Welcome to</p>
+  <h1>SP1DER</h1>
+  <p class="lede">Level up your account. Pick a tier or stock up on credits. Checkout is secure and handled by Square. Online orders are favored and come with bonus credits.</p>
+</header>
+<main>
+  <section>
+    <h2><span>01</span> Tiers</h2>
+    <div class="grid tiers">
+      <article class="card">
+        <h3>Pro</h3><p class="price">$6</p><p class="note">One-time purchase</p>
+        <a class="btn" href="https://square.link/u/ARRmwtvx" target="_blank" rel="noopener">Get Pro</a>
+      </article>
+      <article class="card hot">
+        <p class="tag">Top tier</p>
+        <h3>Ultra</h3><p class="price">$12</p><p class="note">One-time purchase</p>
+        <a class="btn" href="https://square.link/u/Dsu726AK" target="_blank" rel="noopener">Get Ultra</a>
+      </article>
+    </div>
+  </section>
+  <section>
+    <h2><span>02</span> Credits</h2>
+    <div class="grid credits">
+      <article class="card"><h3>1,000</h3><p class="unit">credits</p><p class="price">$4.99</p><a class="btn" href="https://square.link/u/aJQX8EHm" target="_blank" rel="noopener">Buy</a></article>
+      <article class="card"><h3>2,500</h3><p class="unit">credits</p><p class="price">$9.99</p><a class="btn" href="https://square.link/u/h7Vb73T4" target="_blank" rel="noopener">Buy</a></article>
+      <article class="card"><h3>7,500</h3><p class="unit">credits</p><p class="price">$20</p><a class="btn" href="https://square.link/u/kLWGdZj0" target="_blank" rel="noopener">Buy</a></article>
+      <article class="card hot"><p class="tag">Biggest pack</p><h3>20,000</h3><p class="unit">credits</p><p class="price">$35</p><a class="btn" href="https://square.link/u/4zGnpP3A" target="_blank" rel="noopener">Buy</a></article>
+    </div>
+  </section>
+  <p class="fine">Enter your Sp1der username or email at checkout so we can add your purchase. Sales tax applies.</p>
+</main>
+</body></html>
