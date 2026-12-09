@@ -10380,7 +10380,7 @@ Furball found a sunbeam and is not moving for anyone.`;
                 .some(value => String(value || '').toLowerCase().includes(q.replace(/^@/, '')))) : list;
             /* v5.6.0: what everyone is doing right now - chat, gaming, dueling, away. */
             const actFilter = window.activeActivityFilter || 'all';
-            const actsOf = u => String(u.activity || (u.online ? 'browsing' : 'offline'));
+            const actsOf = u => (!u.online ? 'offline' : (u.presenceState === 'away' ? 'away' : String(u.activity || 'browsing')));
             const actShown = actFilter === 'all' ? shown : shown.filter(u => u.online && actsOf(u) === actFilter);
             const filterBar = $('activeUsersActivityFilter');
             if (filterBar) {
@@ -10430,7 +10430,7 @@ Furball found a sunbeam and is not moving for anyone.`;
                 const arcadeTxt = u.online && u.arcadeGame ? 'Playing ' + arcadeGameLabel(u.arcadeGame) + ' \u00b7 Fishes Arcade'
                     : (u.online && u.inArcade ? 'In the Fishes Arcade' : null);
                 const actKey = u.online ? actsOf(u) : 'offline';
-                const actTxt = u.online ? (arcadeTxt || ((window.FishArcade && window.FishArcade.activityLabel) ? window.FishArcade.activityLabel(actKey) : null)) : null;
+                const actTxt = (u.online && !away) ? (arcadeTxt || ((window.FishArcade && window.FishArcade.activityLabel) ? window.FishArcade.activityLabel(actKey) : null)) : null;
                 sub.textContent = roleName + ' \u00b7 ' + (arcadeTxt || (!u.online ? 'Offline' : away ? 'Away' : (age <= PRESENCE_ACTIVE_MS ? 'Active now' : 'Seen ' + agoText(u.lastActiveMs))))
                     + (actTxt && !arcadeTxt ? ' \u00b7 ' + actTxt : '');
                 info.appendChild(nm); info.appendChild(sub);
@@ -18136,6 +18136,7 @@ initAegisChat=async function(){
     function storeUrl() {
         try {
             var u = new URL('store.html', location.href);
+            u.searchParams.set('embed', '1');
             return u.href;
         } catch (e) { return 'store.html'; }
     }
@@ -18166,7 +18167,7 @@ initAegisChat=async function(){
         var x = qs('.pp-x', modal); if (x) x.onclick = function () { modal.remove(); };
         var tab = $('ppShopOpenTab');
         if (tab) tab.onclick = function () {
-            try { window.open(storeUrl(), '_blank', 'noopener'); }
+            try { window.open(storeUrl().replace(/([?&])embed=1&?/, function (m, p1) { return p1 === '?' ? '' : ''; }).replace(/\?$/, ''), '_blank', 'noopener'); }
             catch (e) { toast('Allow popups, or open store.html directly.'); }
         };
         /* if the store page cannot be embedded (hosting that does not serve it,

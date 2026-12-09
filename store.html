@@ -40,6 +40,7 @@ h3{font-family:'Unbounded',sans-serif;font-size:28px}
 .promo b{color:var(--red);letter-spacing:.04em}
 .promo p{color:var(--ink);font-size:14px;line-height:1.55}
 .promo .tagpill{flex-shrink:0;background:var(--red);color:#fff;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:5px 11px;border-radius:999px;margin-top:2px}
+.embed .promo{display:none;}
 </style></head><body><div class="backbar"><a href="index.html">&larr; Back to sp1der</a><span class="crumb">Store &middot; tiers &amp; credits</span></div>
 <div class="promo"><div><span class="tagpill">Heads up</span><p><b>Online orders are favored.</b> Buying here on the site is the fast lane &mdash; online orders get bonus credits on top of what you buy and jump the queue. Paying with cash takes longer, is applied by hand, and <b>does not</b> include the online bonus. Order online when you can.</p></div></div>
 <header class="hero">
@@ -78,4 +79,5 @@ h3{font-family:'Unbounded',sans-serif;font-size:28px}
   </section>
   <p class="fine">Enter your Sp1der username or email at checkout so we can add your purchase. Sales tax applies.</p>
 </main>
+<script>try{if(/[?&]embed=1/.test(location.search))document.documentElement.classList.add("embed");}catch(e){}</script>
 </body></html>
