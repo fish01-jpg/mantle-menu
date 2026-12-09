@@ -22290,7 +22290,7 @@ initAegisChat=async function(){
         var g = GAMES[r.game] || { label: 'Game' };
         var d = r.detail || {};
         var extra = '';
-        if (r.game === 'coinflip') extra = 'It landed <b>' + esc(d.flip) + '</b> — you called ' + esc(d.call) + '.';
+        if (r.game === 'coinflip') extra = 'It landed <b>' + esc(typeof d.flip === 'string' ? d.flip : 'the edge') + '</b> — you called ' + esc(d.call) + '.';
         if (r.game === 'slots') extra = (d.reels || []).join(' ') + ' · ' + d.points + ' pts';
         if (r.game === 'roulette') extra = 'Wheel hit <b>' + d.wheel + '</b>.';
         if (r.game === 'blackjack') extra = 'You ' + d.mv + ' · House ' + d.hv + (d.mine ? ' (' + d.mine.map(cardText).join(' ') + ')' : '');
@@ -22517,10 +22517,14 @@ initAegisChat=async function(){
             '.uno-card:hover{transform:translateY(-6px);}',
             '.uno-card.r{background:#d61b3c;}.uno-card.y{background:#e8b400;color:#2a2100;}.uno-card.g{background:#1f9d55;}.uno-card.b{background:#2b6cf6;}.uno-card.W{background:linear-gradient(135deg,#e63946,#f4a261,#2a9d8f,#457b9d);}',
             '.uno-card.dim{opacity:.35;cursor:not-allowed;}',
+            '.uno-card.big{width:76px;height:106px;padding:6px;font:900 .95rem/1.1 "Segoe UI",sans-serif;text-align:center;word-break:break-word;overflow:hidden;}',
+            '.arc-discard{display:flex;flex-direction:column;align-items:center;gap:6px;margin:6px 0 10px;}',
             '.arc-colorpick{display:flex;gap:8px;justify-content:center;margin:10px 0;}',
             '.arc-colorpick button{width:40px;height:40px;border-radius:50%;border:2px solid #fff;}',
             /* popup */
-            '.arc-popup{position:fixed;right:20px;bottom:20px;z-index:2147482000;transform:translateY(140%);transition:transform .35s cubic-bezier(.2,.9,.2,1);max-width:330px;}',
+            '.arc-popup{position:fixed;right:20px;bottom:20px;z-index:2147482000;transform:translateY(140%);transition:transform .35s cubic-bezier(.2,.9,.2,1);width:330px;max-width:calc(100vw - 32px);}',
+            '.arc-popup.on .arc-popup-in{animation:arcPopGlow 2.4s ease-in-out infinite;}',
+            '@keyframes arcPopGlow{0%,100%{box-shadow:0 24px 60px rgba(0,0,0,.65),0 0 26px rgba(255,45,149,.16);}50%{box-shadow:0 24px 60px rgba(0,0,0,.65),0 0 44px rgba(255,45,149,.36);}}',
             '.arc-popup.on{transform:translateY(0);}',
             '.arc-popup-in{background:linear-gradient(160deg,#1c1030,#0c0b12);border:1px solid rgba(255,45,149,.55);border-radius:18px;padding:16px 18px;box-shadow:0 24px 60px rgba(0,0,0,.65),0 0 30px rgba(255,45,149,.18);}',
             '.arc-popup-k{font-size:.62rem;letter-spacing:2px;text-transform:uppercase;color:#ff7ab6;font-weight:800;}',
@@ -22530,8 +22534,16 @@ initAegisChat=async function(){
             '.arc-popup-btns .arc-btn{flex:1;justify-content:center;}',
             '.arc-popup-time{font-size:.68rem;color:#8b93a9;margin-top:8px;}',
             /* fullscreen duel */
-            '.arc-ov{position:fixed;inset:0;z-index:2147481500;background:rgba(6,7,12,.94);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;}',
-            '.arc-ov-in{width:100%;max-width:560px;background:var(--arc-card,#12131a);border:1px solid #2a3040;border-radius:22px;padding:20px;box-shadow:0 40px 90px rgba(0,0,0,.7);}',
+            '.arc-ov{--arc-card:#12131a;--arc-line:#262a3a;--arc-gold:#f5c451;--arc-sea:#35f0b0;--arc-pink:#ff2d95;position:fixed;inset:0;z-index:2147481500;background:radial-gradient(circle at 50% 22%,rgba(45,212,191,.12),transparent 58%),rgba(4,5,10,.95);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;}',
+            '.arc-ov:before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,rgba(45,212,191,.10),transparent 28%,rgba(168,85,247,.12),transparent 62%,rgba(45,212,191,.10));animation:arcSpin 22s linear infinite;pointer-events:none;}',
+            '@keyframes arcSpin{to{transform:rotate(360deg);}}',
+            '.arc-ov-in{position:relative;z-index:1;width:100%;max-width:700px;background:linear-gradient(180deg,#151823,#0c0e15);border:1px solid rgba(45,212,191,.32);border-radius:24px;padding:24px 24px 26px;box-shadow:0 44px 120px rgba(0,0,0,.85),0 0 70px rgba(45,212,191,.10);animation:arcPop .26s ease both;}',
+            '@keyframes arcPop{from{transform:scale(.955);opacity:0;}to{transform:none;opacity:1;}}',
+            '#arcOv .pcard{width:56px;height:78px;font-size:1rem;}',
+            '#arcOv .pcard.big{width:72px;height:100px;font-size:1.3rem;}',
+            '#arcOv .arc-btn{padding:11px 20px;font-size:.86rem;}',
+            '#arcOv .coin{width:132px;height:132px;font-size:1.1rem;}',
+            '#arcOv .arc-cell{min-height:96px;}',
             '.arc-ov-head{display:flex;align-items:center;gap:10px;margin-bottom:8px;}',
             '.arc-ov-head .k{font-size:.62rem;letter-spacing:2px;text-transform:uppercase;color:#8b93a9;font-weight:800;}',
             '.arc-ov-head button{margin-left:auto;}'
@@ -22607,7 +22619,7 @@ initAegisChat=async function(){
             '          <p class="sub">Pick a stake and a game, then send it to one person or leave it open for anyone.</p>',
             '          <div class="arc-row" style="margin-bottom:10px;">',
             '            <input class="arc-input" id="arcStake" type="number" min="1" max="50" step="1" value="1" aria-label="stake">',
-            '            <select class="arc-select" id="arcGame" aria-label="game"></select>',
+            '            <select class="arc-select" id="arcGame" aria-label="game">' + gameOptions() + '</select>',
             '          </div>',
             '          <div class="arc-row" id="arcCallWrap" style="display:none;margin-bottom:10px;">',
             '            <span class="arc-small">Your call:</span>',
@@ -22705,7 +22717,21 @@ initAegisChat=async function(){
             '</div>'
         ].join('');
         wirePanel();
+        try { renderRoom(); renderLobby(); } catch (e) { }
         return p;
+    }
+
+    function gameOptions() {
+        var out = '<option value="random">Surprise me</option>';
+        BASE_GAMES.forEach(function (k) {
+            out += '<option value="' + k + '">' + GAMES[k].icon + ' ' + GAMES[k].label + '</option>';
+        });
+        out += '<optgroup label="Casino (needs casino mode)">';
+        CASINO_GAMES.forEach(function (k) {
+            out += '<option value="' + k + '">' + GAMES[k].icon + ' ' + GAMES[k].label + '</option>';
+        });
+        out += '</optgroup>';
+        return out;
     }
 
     function wirePanel() {
@@ -23103,7 +23129,10 @@ initAegisChat=async function(){
         var o = d[side] || {};
         var u = me();
         var mine = u && o.uid === u.uid;
-        return esc(o.name || 'Player') + (mine ? ' <span class="arc-chip sea">you</span>' : '');
+        var name = String(o.name || 'Player');
+        /* the name is often already "You", so only tag it when it is not */
+        var tag = mine && !/^you$/i.test(name) ? ' <span class="arc-chip sea">you</span>' : '';
+        return esc(name) + tag;
     }
 
     function cardsHtml(cards, hide) {
@@ -23119,7 +23148,8 @@ initAegisChat=async function(){
             var board = d.board || ['', '', '', '', '', '', '', '', ''];
             var mine = side === 'host' ? 'x' : 'o';
             var myTurn = d.turn === side;
-            var cells = board.map(function (c, i) {
+            var cells = board.map(function (raw, i) {
+                var c = String(raw || '').toLowerCase();
                 var cls = 'arc-cell' + (c ? ' ' + c : '');
                 return '<button class="' + cls + '" data-cell="' + i + '"' + ((c || !myTurn) ? ' disabled' : '') + '>' + (c === 'x' ? '✕' : c === 'o' ? '◯' : '') + '</button>';
             }).join('');
@@ -23150,7 +23180,7 @@ initAegisChat=async function(){
         if (d.game === 'coinflip') {
             var flipping = d.status === 'playing';
             return '<div class="arc-total">' + esc((d.host && d.host.name) || 'Host') + ' called <b>' + esc(d.call || 'heads') + '</b></div>'
-                + '<div class="coin' + (flipping ? ' flip' : '') + '">' + (d.flip ? String(d.flip).toUpperCase() : '🪙') + '</div>'
+                + '<div class="coin' + (flipping ? ' flip' : '') + '">' + (typeof d.flip === 'string' ? d.flip.toUpperCase() : '🪙') + '</div>'
                 + '<div class="arc-result' + (d.winner === side ? ' win' : '') + '"><h3>' + (flipping ? 'Flipping…' : d.winner === 'draw' ? 'Edge landed — draw' : d.winner === side ? 'You win' : 'You lose') + '</h3>'
                 + '<p class="arc-small">Winner takes all ' + (num(d.stake) * 2) + ' fishcoins. No skill, no house edge.</p></div>';
         }
@@ -23219,9 +23249,10 @@ initAegisChat=async function(){
             }).join('');
             return '<div class="arc-total">' + playerLabel(d, oth) + ' — ' + theirHand.length + ' cards</div>'
                 + '<div class="arc-hand">' + theirHand.map(function () { return '<span class="uno-card b" style="background:linear-gradient(135deg,#1b2030,#0d1018);border-color:#2a3147;color:#4a5573">?</span>'; }).join('') + '</div>'
-                + '<div class="arc-row" style="justify-content:center;gap:14px;margin:12px 0;">'
-                + '<div class="arc-total">Discard<br><span class="uno-card ' + unoColorOf(top) + '" style="margin:6px auto;">' + esc(unoLabel(top).replace(/^\S+\s/, '')) + '</span></div>'
-                + '<div class="arc-total">Colour<br><span class="arc-chip sea" style="margin-top:14px;">' + ({ r: 'red', y: 'yellow', g: 'green', b: 'blue' }[d.color] || '—') + '</span></div>'
+                + '<div class="arc-discard">'
+                + '<div class="arc-total">Discard pile</div>'
+                + '<span class="uno-card big ' + unoColorOf(top) + '">' + esc(unoLabel(top).replace(/^\S+\s/, '')) + '</span>'
+                + '<div class="arc-note" style="margin:0;">Current colour: ' + ({ r: 'red', y: 'yellow', g: 'green', b: 'blue' }[d.color] || 'none yet') + '</div>'
                 + '</div>'
                 + '<div class="arc-hand">' + cards + '</div>'
                 + (myTurn ? '<div class="arc-row" style="justify-content:center;"><button class="arc-btn" id="arcUnoDraw">Draw a card</button></div>' : '<div class="arc-note">' + (d.lastAction ? 'Last move: ' + esc(d.lastAction) + '. ' : '') + 'Waiting on your opponent.</div>')
@@ -23342,14 +23373,16 @@ initAegisChat=async function(){
         if (!rows.length) { box.innerHTML = '<div class="arc-empty">Nobody on this board yet. Be the first.</div>'; return; }
         var u = me();
         var head = S.boardTab === 'coins' ? 'Fishcoins' : S.boardTab === 'casino' ? 'Casino wins' : 'Duel wins';
-        box.innerHTML = '<table class="arc-table"><thead><tr><th style="width:44px;">#</th><th>Player</th><th style="text-align:right;">' + head + '</th><th style="text-align:right;">Coins</th></tr></thead><tbody>'
+        /* the trailing column always shows a different stat than the sorted one */
+        var subHead = S.boardTab === 'coins' ? 'Duel wins' : 'Fishcoins';
+        box.innerHTML = '<table class="arc-table"><thead><tr><th style="width:44px;">#</th><th>Player</th><th style="text-align:right;">' + head + '</th><th style="text-align:right;">' + subHead + '</th></tr></thead><tbody>'
             + rows.map(function (r, i) {
                 var medal = i === 0 ? 'arc-medal g' : i === 1 ? 'arc-medal s' : i === 2 ? 'arc-medal b' : 'arc-medal';
                 return '<tr' + (u && r.uid === u.uid ? ' class="me"' : '') + '>'
                     + '<td><span class="' + medal + '">' + (i + 1) + '</span></td>'
                     + '<td>' + esc(r.name) + (u && r.uid === u.uid ? ' <span class="arc-chip sea">you</span>' : '') + '</td>'
                     + '<td style="text-align:right;" class="w">' + fmt(r.value) + '</td>'
-                    + '<td style="text-align:right;color:#8b93a9;">' + fmt(r.coins) + '</td>'
+                    + '<td style="text-align:right;color:#8b93a9;">' + fmt(S.boardTab === 'coins' ? r.wins : r.coins) + '</td>'
                     + '</tr>';
             }).join('') + '</tbody></table>';
     }
@@ -23420,6 +23453,18 @@ initAegisChat=async function(){
         resumeActiveDuel();
     }
 
+    var watching = false;
+    function watchPanel() {
+        if (watching) return;
+        var p = $('panel-arcade');
+        if (!p || !window.MutationObserver) return;
+        watching = true;
+        new MutationObserver(function () {
+            if (!p.classList.contains('active')) return;
+            try { renderRoom(); renderLobby(); fillTargets(); } catch (e) { }
+        }).observe(p, { attributes: true, attributeFilter: ['class'] });
+    }
+
     function boot() {
         injectCss();
         injectNav();
@@ -23428,7 +23473,7 @@ initAegisChat=async function(){
             tries++;
             var ok = injectNav();
             if (ok || tries > 40) clearInterval(t);
-            if (ok) panelHost();
+            if (ok) { panelHost(); watchPanel(); }
         }, 500);
         try {
             if (typeof firebase !== 'undefined' && firebase.auth) {
@@ -23442,6 +23487,7 @@ initAegisChat=async function(){
     window.FishArcade = {
         installed: true, v2: true, version: VERSION,
         open: open, openPanel: open, state: S,
+        openFull: openOverlay, closeFull: closeOverlay, popup: showChallengePopup,
         coins: function () { return num((S.profile || {}).coins); },
         credits: function () { return num((S.profile || {}).credits); },
         create: createDuel, accept: acceptDuel, cancel: cancelDuel,
