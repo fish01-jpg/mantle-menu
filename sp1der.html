@@ -2532,6 +2532,9 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                 <button class="nav-item" data-view="activeusers" onclick="showView('activeusers')">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 3-1.34 3-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.67 0-8 1.34-8 4v3h16v-3c0-2.66-5.33-4-8-4zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V20h6v-3c0-2.66-5.33-4-8-4z"></path></svg> Active Users <span class="nav-badge" id="onlineNavBadge" style="display:none">0</span>
                 </button>
+                <button class="nav-item" data-view="clips" onclick="showView('clips')">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"></path></svg> Clips
+                </button>
                 <button class="nav-item" data-view="events" onclick="showView('events')">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z">
 </path></svg> Events
@@ -2947,6 +2950,63 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
                     </div>
                 </div>
 
+                <!-- CLIPS PANEL -->
+                <div class="panel" id="panel-clips">
+                    <div class="panel-scroll">
+                        <style>
+                            .clips-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px;}
+                            .clips-bar h2{margin:0;font-size:1.2rem;}
+                            .clips-sub{font-size:0.78rem;color:var(--text-dim);margin-top:2px;}
+                            .clip-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;}
+                            .clip-filters input,.clip-filters select{background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);padding:6px 10px;font-size:0.78rem;font-family:inherit;min-width:0;}
+                            .clip-filters input{flex:1;min-width:140px;}
+                            .clip-count{font-size:0.72rem;color:var(--text-dim);margin-bottom:10px;}
+                            .clips-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;}
+                            .clip-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;display:flex;flex-direction:column;transition:var(--transition);}
+                            .clip-card:hover{border-color:var(--primary);}
+                            .clip-card img{width:100%;aspect-ratio:16/10;object-fit:cover;cursor:pointer;background:#000;display:block;}
+                            .clip-meta{padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:0.78rem;}
+                            .clip-title{font-weight:700;overflow-wrap:anywhere;cursor:pointer;}
+                            .clip-cap{color:var(--text);overflow-wrap:anywhere;white-space:pre-wrap;}
+                            .clip-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--text-faint);font-size:0.68rem;margin-top:4px;}
+                            .clip-chat-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;}
+                            .clip-chat-card{background:var(--bg-1);border:1px solid var(--border);border-radius:var(--radius-lg);width:min(1000px,100%);max-height:100%;display:flex;overflow:hidden;box-shadow:var(--shadow);}
+                            .clip-chat-media{flex:1.4;min-width:0;background:#000;display:flex;align-items:center;justify-content:center;}
+                            .clip-chat-media img{max-width:100%;max-height:88vh;object-fit:contain;display:block;}
+                            .clip-chat-side{flex:1;min-width:260px;max-width:380px;display:flex;flex-direction:column;min-height:0;}
+                            .clip-chat-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:3px;font-size:0.8rem;}
+                            .clip-chat-head .t{font-weight:800;font-size:0.95rem;overflow-wrap:anywhere;}
+                            .clip-chat-head .s{color:var(--text-dim);font-size:0.7rem;}
+                            .clip-chat-head .c{overflow-wrap:anywhere;white-space:pre-wrap;}
+                            .clip-react-bar{display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--border);}
+                            .clip-react{background:var(--bg-2);border:1px solid var(--border);color:var(--text);border-radius:999px;padding:3px 10px;font-size:0.8rem;cursor:pointer;font-family:inherit;}
+                            .clip-react.mine{border-color:var(--primary);background:rgba(160,32,240,0.18);}
+                            .clip-comments{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px;min-height:140px;}
+                            .clip-comment{font-size:0.78rem;overflow-wrap:anywhere;}
+                            .clip-comment b{margin-right:6px;}
+                            .clip-comment .tm{color:var(--text-faint);font-size:0.62rem;margin-left:4px;}
+                            .clip-comment button{background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:0.66rem;margin-left:6px;}
+                            .clip-chat-form{display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--border);}
+                            .clip-chat-form input{flex:1;min-width:0;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);padding:8px;font-size:0.8rem;font-family:inherit;}
+                            @media (max-width:760px){.clip-chat-card{flex-direction:column;overflow-y:auto;}.clip-chat-side{max-width:none;min-width:0;}.clip-chat-media img{max-height:40vh;}}
+                        </style>
+                        <div class="clips-bar">
+                            <div><h2>Clips</h2><div class="clips-sub">Screenshots of moments from other users. Click a clip to react and chat. Only a developer or owner can delete a clip.</div></div>
+                            <div style="display:flex;gap:8px;"><button class="composer-btn" onclick="loadClips(true)">Refresh</button><button class="composer-btn primary" onclick="openClipUpload()">+ Add clip</button></div>
+                        </div>
+                        <div class="clip-filters">
+                            <input type="search" id="clipFilterQ" placeholder="Search user, caption or uploader" oninput="onClipFilterChange()">
+                            <select id="clipFilterUser" onchange="onClipFilterChange()"><option value="">All users</option></select>
+                            <select id="clipFilterScope" onchange="onClipFilterChange()"><option value="all">All clips</option><option value="mine">Added by me</option><option value="ofme">Clips of me</option></select>
+                            <select id="clipFilterRange" onchange="onClipFilterChange()"><option value="all">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+                            <select id="clipFilterSort" onchange="onClipFilterChange()"><option value="new">Newest first</option><option value="old">Oldest first</option></select>
+                            <button class="composer-btn" onclick="resetClipFilters()" style="padding:5px 12px;font-size:0.74rem;">Reset</button>
+                        </div>
+                        <div class="clip-count" id="clipCount"></div>
+                        <div id="clipsGrid" class="clips-grid"><div class="chat-empty" style="grid-column:1/-1;">Loading clips...</div></div>
+                        <input type="file" id="clipFileInput" accept="image/*" style="display:none;" onchange="handleClipFile(event)">
+                    </div>
+                </div>
                 <!-- ADMIN PANEL (owners only: Aegis, P1xelF1n, Sebass, redFish) -->
                 <div class="panel" id="panel-admin">
 <div class="panel-scroll">
@@ -3661,7 +3721,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.6.1';
+        const APP_VERSION = '5.6.2';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -9359,6 +9419,15 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            {"version": "5.6.2", "date": "2026-12-10", "author": "Perplexity", "title": "Clips are back, casino rounds get a five second cooldown", "changes": [
+                "Clips:",
+                "The Clips tab is back in the sidebar, with the same filters, reactions, comments and staff delete.",
+                "Adding a clip notifies the person you clipped, exactly as before.",
+                "Casino:",
+                "Casino rounds now have a five second cooldown after a hand settles, shown on the wallet as \"casino cooldown\".",
+                "Coin flips, slots, roulette, blackjack, poker and UNO all share that one five second wait.",
+                "Reaction duels and other table games are untouched and stay ready straight away."
+            ]},
             {"version": "5.6.1", "date": "2026-12-09", "author": "Perplexity", "title": "Store runs in the page, coins instead of a cooldown, live reaction duels", "changes": [
                 "Store:",
                 "The shop now renders the real store page inside the modal, markup and styling included, instead of loading it from a URL in a frame.",
@@ -11997,17 +12066,286 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         setInterval(() => { try { updateAdminNav(); if (document.querySelector('#panel-admin.active')) renderAdminPanel(); } catch (e) {} }, 5000);
 
         /* ===== 17. VIEW MANAGEMENT ===== */
+        /* ===== CLIPS (screenshots of other users) ===== */
+        const CLIP_REACTIONS = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDE2E', '\uD83D\uDD25'];
+        let clipsCache = [], clipsLoading = false, clipsLoadedOnce = false;
+        let clipChatUnsubs = [], clipChatId = null;
+        function canDeleteClips() {
+            try { const r = getRole(); return r === 'developer' || r === 'owner'; } catch (e) { return false; }
+        }
+        function clipAgo(ms) {
+            if (!ms) return '';
+            const m = Math.floor((Date.now() - ms) / 60000);
+            if (m < 1) return 'just now'; if (m < 60) return m + 'm ago';
+            const h = Math.floor(m / 60); if (h < 24) return h + 'h ago';
+            const dd = Math.floor(h / 24); if (dd < 30) return dd + 'd ago';
+            return new Date(ms).toLocaleDateString();
+        }
+        function clipMyName() {
+            return String((userProfile && (userProfile.username || userProfile.displayName)) || (currentUser && (currentUser.displayName || (currentUser.email || '').split('@')[0])) || '').trim();
+        }
+        function clipIsOfMe(c) {
+            if (!currentUser) return false;
+            const names = [clipMyName(), (userProfile && userProfile.displayName) || '', currentUser.displayName || '', (currentUser.email || '').split('@')[0]].map(x => String(x).trim().toLowerCase()).filter(Boolean);
+            return names.includes(String(c.clipOf || '').trim().toLowerCase());
+        }
+        function clipFilterState() {
+            const g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+            return { q: g('clipFilterQ').trim().toLowerCase(), user: g('clipFilterUser'), scope: g('clipFilterScope') || 'all', range: g('clipFilterRange') || 'all', sort: g('clipFilterSort') || 'new' };
+        }
+        function clipsFiltered() {
+            const f = clipFilterState();
+            const cutoff = f.range !== 'all' ? Date.now() - (+f.range) * 86400000 : 0;
+            let list = clipsCache.filter(c => c.img && /^data:image\//.test(c.img));
+            list = list.filter(c => {
+                if (f.user && String(c.clipOf || '').trim().toLowerCase() !== f.user) return false;
+                if (f.scope === 'mine' && !(currentUser && c.uploaderUid === currentUser.uid)) return false;
+                if (f.scope === 'ofme' && !clipIsOfMe(c)) return false;
+                if (cutoff && (c.createdAt || 0) < cutoff) return false;
+                if (f.q && ![c.clipOf, c.caption, c.uploaderName].some(v => String(v || '').toLowerCase().includes(f.q))) return false;
+                return true;
+            });
+            list.sort((a, b) => f.sort === 'old' ? (a.createdAt || 0) - (b.createdAt || 0) : (b.createdAt || 0) - (a.createdAt || 0));
+            return list;
+        }
+        function refreshClipUserFilter() {
+            const sel = document.getElementById('clipFilterUser'); if (!sel) return;
+            const keep = sel.value;
+            const seen = new Map();
+            clipsCache.forEach(c => { const n = String(c.clipOf || '').trim(); if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); });
+            sel.innerHTML = '<option value="">All users</option>';
+            [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1])).forEach(([k, n]) => {
+                const o = document.createElement('option'); o.value = k; o.textContent = n; sel.appendChild(o);
+            });
+            sel.value = seen.has(keep) ? keep : '';
+        }
+        function onClipFilterChange() { renderClips(); }
+        function resetClipFilters() {
+            const q = document.getElementById('clipFilterQ'); if (q) q.value = '';
+            ['clipFilterUser', 'clipFilterRange', 'clipFilterScope', 'clipFilterSort'].forEach(id => { const e = document.getElementById(id); if (e) e.selectedIndex = 0; });
+            renderClips();
+        }
+        async function loadClips(force) {
+            const grid = document.getElementById('clipsGrid'); if (!grid) return;
+            if (clipsLoading) return;
+            if (clipsLoadedOnce && !force) { renderClips(); return; }
+            if (!db) { grid.innerHTML = '<div class="chat-empty" style="grid-column:1/-1;">Clips are unavailable offline.</div>'; return; }
+            clipsLoading = true;
+            try {
+                const snap = await db.collection('clips').orderBy('createdAt', 'desc').limit(80).get();
+                clipsCache = snap.docs.map(d => Object.assign({ id: d.id }, d.data() || {}));
+                clipsLoadedOnce = true;
+                refreshClipUserFilter();
+                renderClips();
+            } catch (e) {
+                grid.innerHTML = '<div class="chat-empty" style="grid-column:1/-1;">Could not load clips: ' + escapeHtml(e && e.message ? e.message : 'error') + '</div>';
+            } finally { clipsLoading = false; }
+        }
+        function renderClips() {
+            const grid = document.getElementById('clipsGrid'); if (!grid) return;
+            const count = document.getElementById('clipCount');
+            if (!clipsCache.length) { grid.innerHTML = '<div class="chat-empty" style="grid-column:1/-1;">No clips yet. Be the first to add one.</div>'; if (count) count.textContent = ''; return; }
+            const list = clipsFiltered();
+            if (count) count.textContent = 'Showing ' + list.length + ' of ' + clipsCache.length + ' clips';
+            if (!list.length) { grid.innerHTML = '<div class="chat-empty" style="grid-column:1/-1;">No clips match these filters.</div>'; return; }
+            grid.innerHTML = '';
+            const mayDelete = canDeleteClips();
+            list.forEach(c => {
+                const card = document.createElement('div'); card.className = 'clip-card';
+                const img = document.createElement('img'); img.src = c.img; img.alt = 'Clip of ' + (c.clipOf || 'a user'); img.loading = 'lazy';
+                img.onclick = () => openClipChat(c.id);
+                const meta = document.createElement('div'); meta.className = 'clip-meta';
+                const title = document.createElement('div'); title.className = 'clip-title'; title.textContent = c.clipOf || 'Unknown user';
+                title.onclick = () => openClipChat(c.id);
+                meta.appendChild(title);
+                if (c.caption) { const cap = document.createElement('div'); cap.className = 'clip-cap'; cap.textContent = c.caption; meta.appendChild(cap); }
+                const foot = document.createElement('div'); foot.className = 'clip-foot';
+                const by = document.createElement('span'); by.textContent = 'Added by ' + (c.uploaderName || 'someone') + (c.createdAt ? ' \u00b7 ' + clipAgo(c.createdAt) : '');
+                foot.appendChild(by);
+                if (mayDelete) {
+                    const del = document.createElement('button'); del.className = 'composer-btn'; del.textContent = 'Delete';
+                    del.style.cssText = 'padding:3px 10px;font-size:0.68rem;border-color:var(--danger);';
+                    del.onclick = () => deleteClip(c.id);
+                    foot.appendChild(del);
+                }
+                meta.appendChild(foot);
+                card.append(img, meta); grid.appendChild(card);
+            });
+        }
+        function closeClipChat() {
+            clipChatUnsubs.forEach(u => { try { u(); } catch (e) {} }); clipChatUnsubs = []; clipChatId = null;
+            const m = document.getElementById('clipChatModal'); if (m) m.remove();
+            document.removeEventListener('keydown', clipChatEsc);
+        }
+        function clipChatEsc(e) { if (e.key === 'Escape') closeClipChat(); }
+        async function clipNotify(clip, kind, message) {
+            try {
+                if (!currentUser || !clip || !clip.uploaderUid || clip.uploaderUid === currentUser.uid) return;
+                await db.collection('notifications').add({ uid: clip.uploaderUid, fromUid: currentUser.uid, fromName: clipMyName() || 'Someone', message: message, kind: kind, clipId: clip.id, createdAt: sv(), read: false });
+            } catch (e) {}
+        }
+        function openClipChat(id) {
+            const clip = clipsCache.find(c => c.id === id); if (!clip) return;
+            closeClipChat(); clipChatId = id;
+            const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+            const ov = mk('div', 'clip-chat-overlay'); ov.id = 'clipChatModal';
+            ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Clip chat');
+            ov.addEventListener('mousedown', e => { if (e.target === ov) closeClipChat(); });
+            const card = mk('div', 'clip-chat-card');
+            const media = mk('div', 'clip-chat-media'); const im = document.createElement('img'); im.src = clip.img; im.alt = 'Clip of ' + (clip.clipOf || 'a user'); media.appendChild(im);
+            const side = mk('div', 'clip-chat-side');
+            const head = mk('div', 'clip-chat-head');
+            head.appendChild(mk('div', 't', clip.clipOf || 'Unknown user'));
+            head.appendChild(mk('div', 's', 'Added by ' + (clip.uploaderName || 'someone') + (clip.createdAt ? ' \u00b7 ' + clipAgo(clip.createdAt) : '')));
+            if (clip.caption) head.appendChild(mk('div', 'c', clip.caption));
+            const headBtns = mk('div'); headBtns.style.cssText = 'display:flex;gap:6px;margin-top:6px;';
+            const closeBtn = mk('button', 'composer-btn', 'Close'); closeBtn.style.cssText = 'padding:4px 12px;font-size:0.72rem;'; closeBtn.onclick = closeClipChat; headBtns.appendChild(closeBtn);
+            if (canDeleteClips()) { const d = mk('button', 'composer-btn', 'Delete clip'); d.style.cssText = 'padding:4px 12px;font-size:0.72rem;border-color:var(--danger);'; d.onclick = async () => { await deleteClip(id); if (!clipsCache.some(c => c.id === id)) closeClipChat(); }; headBtns.appendChild(d); }
+            head.appendChild(headBtns);
+            const reactBar = mk('div', 'clip-react-bar');
+            const list = mk('div', 'clip-comments'); list.appendChild(mk('div', 'clip-comment', 'Loading chat...'));
+            const form = mk('div', 'clip-chat-form');
+            const input = document.createElement('input'); input.type = 'text'; input.maxLength = 300; input.placeholder = currentUser ? 'Say something about this clip...' : 'Sign in to chat';
+            const send = mk('button', 'composer-btn primary', 'Send'); send.style.cssText = 'padding:6px 14px;';
+            form.append(input, send);
+            side.append(head, reactBar, list, form); card.append(media, side); ov.appendChild(card); document.body.appendChild(ov);
+            document.addEventListener('keydown', clipChatEsc);
+
+            const clipRef = db.collection('clips').doc(id);
+            let myReaction = null;
+            const renderReacts = docs => {
+                const counts = {}; myReaction = null;
+                docs.forEach(d => { const v = d.data() || {}; if (!v.emoji) return; counts[v.emoji] = (counts[v.emoji] || 0) + 1; if (currentUser && (v.uid === currentUser.uid || d.id === currentUser.uid)) myReaction = v.emoji; });
+                reactBar.innerHTML = '';
+                CLIP_REACTIONS.forEach(em => {
+                    const b = mk('button', 'clip-react' + (myReaction === em ? ' mine' : ''), em + (counts[em] ? ' ' + counts[em] : ''));
+                    b.title = myReaction === em ? 'Remove your reaction' : 'React';
+                    b.onclick = () => toggleReaction(em);
+                    reactBar.appendChild(b);
+                });
+            };
+            const toggleReaction = async em => {
+                if (!currentUser) { openAuth(); return; }
+                const ref = clipRef.collection('reactions').doc(currentUser.uid);
+                try {
+                    if (myReaction === em) await ref.delete();
+                    else {
+                        await ref.set({ uid: currentUser.uid, name: clipMyName(), emoji: em, createdAt: Date.now() });
+                        let first = true; try { const k = 'clip_react_' + id + '_' + currentUser.uid; first = !sessionStorage.getItem(k); sessionStorage.setItem(k, '1'); } catch (e) {}
+                        if (first) clipNotify(clip, 'clip', (clipMyName() || 'Someone') + ' reacted ' + em + ' to your clip of ' + (clip.clipOf || 'a user'));
+                    }
+                } catch (e) { toast('Could not react: ' + (e && e.message ? e.message : 'error')); }
+            };
+            clipChatUnsubs.push(clipRef.collection('reactions').onSnapshot(snap => { if (clipChatId === id) renderReacts(snap.docs); }, () => { reactBar.textContent = 'Reactions unavailable.'; }));
+            renderReacts([]);
+
+            const renderComments = docs => {
+                list.innerHTML = '';
+                if (!docs.length) { list.appendChild(mk('div', 'clip-comment', 'No messages yet. Start the chat.')); return; }
+                docs.forEach(d => {
+                    const v = d.data() || {};
+                    const row = mk('div', 'clip-comment');
+                    row.appendChild(mk('b', '', v.name || 'User'));
+                    row.appendChild(document.createTextNode(String(v.text || '')));
+                    row.appendChild(mk('span', 'tm', clipAgo(v.createdAt)));
+                    if (currentUser && (v.uid === currentUser.uid || canDeleteClips())) {
+                        const x = mk('button', '', 'delete'); x.onclick = async () => { try { await clipRef.collection('comments').doc(d.id).delete(); } catch (e) { toast('Could not delete message'); } };
+                        row.appendChild(x);
+                    }
+                    list.appendChild(row);
+                });
+                list.scrollTop = list.scrollHeight;
+            };
+            clipChatUnsubs.push(clipRef.collection('comments').orderBy('createdAt', 'asc').limit(150).onSnapshot(snap => { if (clipChatId === id) renderComments(snap.docs); }, e => { list.textContent = 'Chat unavailable: ' + (e && e.message ? e.message : 'error'); }));
+
+            let sending = false;
+            const sendMsg = async () => {
+                if (!currentUser) { openAuth(); return; }
+                const text = input.value.trim().slice(0, 300); if (!text || sending) return;
+                sending = true; send.disabled = true;
+                try {
+                    await clipRef.collection('comments').add({ uid: currentUser.uid, name: clipMyName() || 'User', text: text, createdAt: Date.now() });
+                    input.value = '';
+                    clipNotify(clip, 'clip', (clipMyName() || 'Someone') + ' commented on your clip of ' + (clip.clipOf || 'a user') + ': ' + text.slice(0, 80));
+                } catch (e) { toast('Could not send: ' + (e && e.message ? e.message : 'error')); }
+                sending = false; send.disabled = false; input.focus();
+            };
+            send.onclick = sendMsg;
+            input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendMsg(); } });
+            setTimeout(() => { try { input.focus(); } catch (e) {} }, 50);
+        }
+        function openClipUpload() {
+            if (!currentUser) { openAuth(); return; }
+            const inp = document.getElementById('clipFileInput'); if (inp) { inp.value = ''; inp.click(); }
+        }
+        function clipCompress(file) {
+            return new Promise((resolve, reject) => {
+                const fr = new FileReader();
+                fr.onerror = () => reject(new Error('Could not read that file'));
+                fr.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('That file is not a valid image'));
+                    img.onload = () => {
+                        let w = img.width, h = img.height; const max = 1280;
+                        if (Math.max(w, h) > max) { const k = max / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+                        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+                        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+                        let q = 0.8, out = cv.toDataURL('image/jpeg', q);
+                        while (out.length > 850000 && q > 0.3) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+                        if (out.length > 950000) reject(new Error('Image is too large even after compression')); else resolve(out);
+                    };
+                    img.src = fr.result;
+                };
+                fr.readAsDataURL(file);
+            });
+        }
+        function clipPrompt(message, maxLen) {
+            const v = window.prompt(message, '');
+            return v === null ? null : v.trim().slice(0, maxLen);
+        }
+        async function handleClipFile(e) {
+            const file = e.target.files && e.target.files[0]; if (!file) return;
+            if (!currentUser) { openAuth(); return; }
+            if (!/^image\//.test(file.type)) { toast('Please choose an image file'); return; }
+            const clipOf = clipPrompt('Who is this clip of? (username)', 40);
+            if (clipOf === null) return;
+            if (!clipOf) { toast('Enter the username this clip is of'); return; }
+            const caption = clipPrompt('Add a caption (optional)', 140);
+            if (caption === null) return;
+            try {
+                toast('Uploading clip...');
+                const img = await clipCompress(file);
+                const uname = clipMyName() || 'user';
+                const ref = await db.collection('clips').add({ img: img, clipOf: clipOf, caption: caption, uploaderUid: currentUser.uid, uploaderName: uname, createdAt: Date.now() });
+                toast('Clip added');
+                try {
+                    const target = await resolveTargetUid(clipOf);
+                    if (target && target !== currentUser.uid) await db.collection('notifications').add({ uid: target, fromUid: currentUser.uid, fromName: uname, message: uname + ' added a clip of you', kind: 'clipOfMe', clipId: ref.id, createdAt: sv(), read: false });
+                } catch (err2) {}
+                await loadClips(true);
+            } catch (err) { toast('Could not add clip: ' + (err && err.message ? err.message : 'error')); }
+        }
+        async function deleteClip(id) {
+            if (!canDeleteClips()) { toast('Only a developer or owner can delete clips.'); return; }
+            if (!window.confirm('Delete this clip permanently?')) return;
+            try {
+                await db.collection('clips').doc(id).delete();
+                clipsCache = clipsCache.filter(c => c.id !== id); refreshClipUserFilter(); renderClips(); toast('Clip deleted');
+            } catch (err) { toast('Could not delete clip: ' + (err && err.message ? err.message : 'error')); }
+        }
+
         function showView(viewName) {
     if (viewName === 'earlyaccess') { try { toast('Early Access was retired — everything it previewed has shipped.'); } catch (e) {} viewName = 'home'; }
     if (viewName === 'admin' && !canAccessAdminPanel()) { toast('Admin panel requires an admin role'); viewName = 'home'; }
     try { trackArcadeViews(viewName); } catch (e) {}
+    if (viewName === 'clips') { try { loadClips(); } catch (e) {} }
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
     const panel = $('panel-' + viewName);
     if (panel) panel.classList.add('active');
     const navBtn = document.querySelector(`[data-view="${viewName}"]`);
     if (navBtn) navBtn.classList.add('active');
-    const titles = { home: 'Home', community: 'Community', games: 'Resources', activeusers: 'Active Users', events: 'Events', earlyaccess: 'Early Access', arcadereports: 'Arcade Reports', staff: 'Staff', aegis: 'Aegis AI', updates: 'Updates', editor: 'Code Editor', admin: 'Admin' };
+    const titles = { home: 'Home', community: 'Community', games: 'Resources', activeusers: 'Active Users', clips: 'Clips', events: 'Events', earlyaccess: 'Early Access', arcadereports: 'Arcade Reports', staff: 'Staff', aegis: 'Aegis AI', updates: 'Updates', editor: 'Code Editor', admin: 'Admin' };
     $('topbarTitle').textContent = titles[viewName] || 'Project Sp1der';
     if (typeof window.sp1derArcadeReportsViewChanged === 'function') window.sp1derArcadeReportsViewChanged(viewName);
     if (viewName === 'games') renderAppsGrid();
@@ -21260,6 +21598,7 @@ initAegisChat=async function(){
     var START_COINS = 5;
     var COIN_SECONDS = 600;                 /* 10 active minutes per fishcoin */
     var DUEL_COOLDOWN_MS = 0;              /* no wait between duels */
+    var CASINO_COOLDOWN_MS = 5000;         /* five seconds between casino rounds */
     var COINS_PER_TICK = 10;               /* fishcoins handed out each interval */
     var OPEN_TTL_MS = 10 * 60 * 1000;
     var LOCK_MS = 3 * 60 * 1000;
@@ -21427,8 +21766,10 @@ initAegisChat=async function(){
         var total = num(d.activeSecTotal), base = num(d.coinSecBase);
         var into = Math.max(0, total - base) % COIN_SECONDS;
         var left = COIN_SECONDS - into;
-        var cd = num(d.duelCooldownUntil);
-        var cdLeft = Math.max(0, cd - nowMs());
+        var duelLeft = Math.max(0, num(d.duelCooldownUntil) - nowMs());
+        var casinoLeft = Math.max(0, num(d.casinoCooldownUntil) - nowMs());
+        var cdLeft = Math.max(duelLeft, casinoLeft);
+        var cdIsCasino = casinoLeft >= duelLeft && casinoLeft > 0;
         var setIf = function (id, v) { var e = $(id); if (e && e.textContent !== String(v)) e.textContent = String(v); };
         setIf('arcCoins', fmt(coins));
         setIf('arcCoins2', fmt(coins));
@@ -21442,7 +21783,7 @@ initAegisChat=async function(){
         if (bar) bar.style.width = Math.round((into / COIN_SECONDS) * 100) + '%';
         var cdEl = $('arcCooldown');
         if (cdEl) {
-            cdEl.textContent = cdLeft > 0 ? 'cooldown · ' + clock(cdLeft) : 'ready to duel';
+            cdEl.textContent = cdLeft > 0 ? ((cdIsCasino ? 'casino cooldown · ' : 'cooldown · ') + clock(cdLeft)) : 'ready to duel';
             cdEl.classList.toggle('cool', cdLeft > 0);
         }
         ['arcCreateBtn', 'arcQuickBtn', 'arcSoloBtn'].forEach(function (id) {
@@ -21623,6 +21964,7 @@ initAegisChat=async function(){
                 var coins = num(d.coins);
                 var t = nowMs();
                 if (num(d.duelCooldownUntil) > t) throw new Error('cool:' + (num(d.duelCooldownUntil) - t));
+                if (GAMES[game] && GAMES[game].casino && num(d.casinoCooldownUntil) > t) throw new Error('cool:' + (num(d.casinoCooldownUntil) - t));
                 if (num(d.duelLockUntil) > t) throw new Error('locking');
                 if (coins < stake) throw new Error('coins');
                 var doc = col.doc();
@@ -21644,7 +21986,7 @@ initAegisChat=async function(){
             return true;
         } catch (e) {
             var m = String((e && e.message) || e);
-            if (m.indexOf('cool:') === 0) toast('Duel cooldown — ' + clock(num(m.slice(5))) + ' left.');
+            if (m.indexOf('cool:') === 0) toast('Casino cooldown — ' + clock(num(m.slice(5))) + ' left.');
             else if (m === 'locking') toast('You already have a duel in progress.');
             else if (m === 'coins') toast('Not enough fishcoins for that stake.');
             else toast('Could not open the duel — ' + describe(e));
@@ -21674,6 +22016,7 @@ initAegisChat=async function(){
                 var mine = us.exists ? (us.data() || {}) : {};
                 var t = nowMs();
                 if (num(mine.duelCooldownUntil) > t) throw new Error('cool:' + (num(mine.duelCooldownUntil) - t));
+                if (GAMES[d.game] && GAMES[d.game].casino && num(mine.casinoCooldownUntil) > t) throw new Error('cool:' + (num(mine.casinoCooldownUntil) - t));
                 if (num(mine.duelLockUntil) > t) throw new Error('locking');
                 var stake = num(d.stake);
                 if (num(mine.coins) < stake) throw new Error('coins');
@@ -21711,7 +22054,7 @@ initAegisChat=async function(){
                 coins: 'Not enough fishcoins for that stake.',
                 casino: 'This is a casino duel — turn on Casino Mode to accept.'
             };
-            if (m.indexOf('cool:') === 0) toast('Duel cooldown — ' + clock(num(m.slice(5))) + ' left.');
+            if (m.indexOf('cool:') === 0) toast('Casino cooldown — ' + clock(num(m.slice(5))) + ' left.');
             else toast(map[m] || ('Could not accept — ' + describe(e)));
             return false;
         } finally {
@@ -21766,6 +22109,7 @@ initAegisChat=async function(){
         var hostRef = userRef(d.host.uid), guestRef = userRef(d.guest.uid);
         var cool = t + DUEL_COOLDOWN_MS;
         var done = { duelCooldownUntil: cool, duelLockUntil: 0, activeDuel: '', updatedAt: t };
+        if (isCasino) done.casinoCooldownUntil = t + CASINO_COOLDOWN_MS;
         if (winnerSide === 'host') {
             tx.set(hostRef, Object.assign({ coins: inc(stake * 2), duelWins: inc(1) }, isCasino ? { casinoWins: inc(1) } : {}, done), { merge: true });
             tx.set(guestRef, Object.assign({ duelLosses: inc(1) }, done), { merge: true });
@@ -22241,6 +22585,7 @@ initAegisChat=async function(){
                 var coins = num(d.coins);
                 var t = nowMs();
                 if (num(d.duelCooldownUntil) > t) throw new Error('cool:' + (num(d.duelCooldownUntil) - t));
+                if (num(d.casinoCooldownUntil) > t) throw new Error('cool:' + (num(d.casinoCooldownUntil) - t));
                 if (coins < stake) throw new Error('coins');
                 var win = false, detail = {};
                 if (game === 'coinflip') {
@@ -22267,7 +22612,7 @@ initAegisChat=async function(){
                     win = mv <= 21 && (hv2 > 21 || mv > hv2);
                     detail = { mine: mine, house: house, mv: mv, hv: hv2 };
                 }
-                var patch = { coins: coins - stake, updatedAt: t, duelLockUntil: t + 15000 };
+                var patch = { coins: coins - stake, updatedAt: t, duelLockUntil: t + 15000, casinoCooldownUntil: t + CASINO_COOLDOWN_MS };
                 if (win) {
                     patch.coins = coins + stake;
                     patch.casinoWins = inc(1);
@@ -22283,7 +22628,7 @@ initAegisChat=async function(){
             return result;
         } catch (e) {
             var m = String((e && e.message) || e);
-            if (m.indexOf('cool:') === 0) toast('Duel cooldown — ' + clock(num(m.slice(5))) + ' left.');
+            if (m.indexOf('cool:') === 0) toast('Casino cooldown — ' + clock(num(m.slice(5))) + ' left.');
             else if (m === 'coins') toast('Not enough fishcoins for that stake.');
             else toast('House game failed — ' + describe(e));
             return null;

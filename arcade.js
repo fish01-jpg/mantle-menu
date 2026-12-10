@@ -27,6 +27,7 @@
     var START_COINS = 5;
     var COIN_SECONDS = 600;                 /* 10 active minutes per fishcoin */
     var DUEL_COOLDOWN_MS = 0;              /* no wait between duels */
+    var CASINO_COOLDOWN_MS = 5000;         /* five seconds between casino rounds */
     var COINS_PER_TICK = 10;               /* fishcoins handed out each interval */
     var OPEN_TTL_MS = 10 * 60 * 1000;
     var LOCK_MS = 3 * 60 * 1000;
@@ -194,8 +195,10 @@
         var total = num(d.activeSecTotal), base = num(d.coinSecBase);
         var into = Math.max(0, total - base) % COIN_SECONDS;
         var left = COIN_SECONDS - into;
-        var cd = num(d.duelCooldownUntil);
-        var cdLeft = Math.max(0, cd - nowMs());
+        var duelLeft = Math.max(0, num(d.duelCooldownUntil) - nowMs());
+        var casinoLeft = Math.max(0, num(d.casinoCooldownUntil) - nowMs());
+        var cdLeft = Math.max(duelLeft, casinoLeft);
+        var cdIsCasino = casinoLeft >= duelLeft && casinoLeft > 0;
         var setIf = function (id, v) { var e = $(id); if (e && e.textContent !== String(v)) e.textContent = String(v); };
         setIf('arcCoins', fmt(coins));
         setIf('arcCoins2', fmt(coins));
@@ -209,7 +212,7 @@
         if (bar) bar.style.width = Math.round((into / COIN_SECONDS) * 100) + '%';
         var cdEl = $('arcCooldown');
         if (cdEl) {
-            cdEl.textContent = cdLeft > 0 ? 'cooldown · ' + clock(cdLeft) : 'ready to duel';
+            cdEl.textContent = cdLeft > 0 ? ((cdIsCasino ? 'casino cooldown · ' : 'cooldown · ') + clock(cdLeft)) : 'ready to duel';
             cdEl.classList.toggle('cool', cdLeft > 0);
         }
         ['arcCreateBtn', 'arcQuickBtn', 'arcSoloBtn'].forEach(function (id) {
@@ -390,6 +393,7 @@
                 var coins = num(d.coins);
                 var t = nowMs();
                 if (num(d.duelCooldownUntil) > t) throw new Error('cool:' + (num(d.duelCooldownUntil) - t));
+                if (GAMES[game] && GAMES[game].casino && num(d.casinoCooldownUntil) > t) throw new Error('cool:' + (num(d.casinoCooldownUntil) - t));
                 if (num(d.duelLockUntil) > t) throw new Error('locking');
                 if (coins < stake) throw new Error('coins');
                 var doc = col.doc();
@@ -411,7 +415,7 @@
             return true;
         } catch (e) {
             var m = String((e && e.message) || e);
-            if (m.indexOf('cool:') === 0) toast('Duel cooldown — ' + clock(num(m.slice(5))) + ' left.');
+            if (m.indexOf('cool:') === 0) toast('Casino cooldown — ' + clock(num(m.slice(5))) + ' left.');
             else if (m === 'locking') toast('You already have a duel in progress.');
             else if (m === 'coins') toast('Not enough fishcoins for that stake.');
             else toast('Could not open the duel — ' + describe(e));
@@ -441,6 +445,7 @@
                 var mine = us.exists ? (us.data() || {}) : {};
                 var t = nowMs();
                 if (num(mine.duelCooldownUntil) > t) throw new Error('cool:' + (num(mine.duelCooldownUntil) - t));
+                if (GAMES[d.game] && GAMES[d.game].casino && num(mine.casinoCooldownUntil) > t) throw new Error('cool:' + (num(mine.casinoCooldownUntil) - t));
                 if (num(mine.duelLockUntil) > t) throw new Error('locking');
                 var stake = num(d.stake);
                 if (num(mine.coins) < stake) throw new Error('coins');
@@ -478,7 +483,7 @@
                 coins: 'Not enough fishcoins for that stake.',
                 casino: 'This is a casino duel — turn on Casino Mode to accept.'
             };
-            if (m.indexOf('cool:') === 0) toast('Duel cooldown — ' + clock(num(m.slice(5))) + ' left.');
+            if (m.indexOf('cool:') === 0) toast('Casino cooldown — ' + clock(num(m.slice(5))) + ' left.');
             else toast(map[m] || ('Could not accept — ' + describe(e)));
             return false;
         } finally {
@@ -533,6 +538,7 @@
         var hostRef = userRef(d.host.uid), guestRef = userRef(d.guest.uid);
         var cool = t + DUEL_COOLDOWN_MS;
         var done = { duelCooldownUntil: cool, duelLockUntil: 0, activeDuel: '', updatedAt: t };
+        if (isCasino) done.casinoCooldownUntil = t + CASINO_COOLDOWN_MS;
         if (winnerSide === 'host') {
             tx.set(hostRef, Object.assign({ coins: inc(stake * 2), duelWins: inc(1) }, isCasino ? { casinoWins: inc(1) } : {}, done), { merge: true });
             tx.set(guestRef, Object.assign({ duelLosses: inc(1) }, done), { merge: true });
@@ -1008,6 +1014,7 @@
                 var coins = num(d.coins);
                 var t = nowMs();
                 if (num(d.duelCooldownUntil) > t) throw new Error('cool:' + (num(d.duelCooldownUntil) - t));
+                if (num(d.casinoCooldownUntil) > t) throw new Error('cool:' + (num(d.casinoCooldownUntil) - t));
                 if (coins < stake) throw new Error('coins');
                 var win = false, detail = {};
                 if (game === 'coinflip') {
@@ -1034,7 +1041,7 @@
                     win = mv <= 21 && (hv2 > 21 || mv > hv2);
                     detail = { mine: mine, house: house, mv: mv, hv: hv2 };
                 }
-                var patch = { coins: coins - stake, updatedAt: t, duelLockUntil: t + 15000 };
+                var patch = { coins: coins - stake, updatedAt: t, duelLockUntil: t + 15000, casinoCooldownUntil: t + CASINO_COOLDOWN_MS };
                 if (win) {
                     patch.coins = coins + stake;
                     patch.casinoWins = inc(1);
@@ -1050,7 +1057,7 @@
             return result;
         } catch (e) {
             var m = String((e && e.message) || e);
-            if (m.indexOf('cool:') === 0) toast('Duel cooldown — ' + clock(num(m.slice(5))) + ' left.');
+            if (m.indexOf('cool:') === 0) toast('Casino cooldown — ' + clock(num(m.slice(5))) + ' left.');
             else if (m === 'coins') toast('Not enough fishcoins for that stake.');
             else toast('House game failed — ' + describe(e));
             return null;
