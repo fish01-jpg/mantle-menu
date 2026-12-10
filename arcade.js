@@ -298,7 +298,14 @@
                 if (!S.overlay) openOverlay();
                 if (S.duel.game === 'coinflip') coinSound(660);
             }
-            renderRoom();
+            paintDuel();
+            /* an open challenge that timed out still holds the host's stake, so
+               close it as soon as its own host sees it again */
+            if (S.duel && S.duel.status === 'open' && sideOf(S.duel) === 'host'
+                && num(S.duel.expiresAt) && nowMs() > num(S.duel.expiresAt)) {
+                if (!S._expired) S._expired = {};
+                if (!S._expired[S.duel.id]) { S._expired[S.duel.id] = true; cancelDuel(S.duel.id); }
+            }
             if (S.duel && S.duel.status === 'done') {
                 clearActiveDuel();
                 if (S.duel.winner && S.duel.winner === side) confettiBurst();
@@ -337,7 +344,14 @@
     function initGameState(game, seed) {
         var out = {};
         var rnd = mulberry32(seed);
-        if (game === 'blackjack') {
+        if (game === 'ttt') {
+            out.board = ['', '', '', '', '', '', '', '', ''];
+            out.turn = 'host';
+        } else if (game === 'reflex') {
+            out.taps = {};
+        } else if (game === 'pick') {
+            out.picks = {};
+        } else if (game === 'blackjack') {
             var deck = shuffle(standardDeck(), rnd);
             out.deck = deck;
             out.hands = { host: [deck[0], deck[2]], guest: [deck[1], deck[3]] };
@@ -501,6 +515,7 @@
                 if (!ds.exists) return;
                 var d = ds.data() || {};
                 if (d.host && d.host.uid === u.uid) {
+                    if (d.status === 'playing' && d.guest) { settle(tx, dref, d, 'guest'); return; }
                     if (d.status !== 'open') throw new Error('notopen');
                     var us = await tx.get(userRef(u.uid));
                     var mine = us.exists ? (us.data() || {}) : {};
@@ -1041,7 +1056,7 @@
                     win = mv <= 21 && (hv2 > 21 || mv > hv2);
                     detail = { mine: mine, house: house, mv: mv, hv: hv2 };
                 }
-                var patch = { coins: coins - stake, updatedAt: t, duelLockUntil: t + 15000, casinoCooldownUntil: t + CASINO_COOLDOWN_MS };
+                var patch = { coins: coins - stake, updatedAt: t, casinoCooldownUntil: t + CASINO_COOLDOWN_MS };
                 if (win) {
                     patch.coins = coins + stake;
                     patch.casinoWins = inc(1);
@@ -1828,12 +1843,33 @@
     /* =================================================================
        11. ROOM  ·  the duel you are in
        ================================================================= */
+    /* One repaint path for both the panel table and the fullscreen overlay.
+       Firestore only pushes on writes, so anything that changes the table has
+       to call this or the overlay sits on an old frame (the "frozen" table). */
+    function paintDuel() {
+        renderRoom();
+        if (!S.overlay) return;
+        var body = $('arcOvBody');
+        if (!body || !S.duel) return;
+        var typed = null;
+        var active = document.activeElement;
+        if (active && active.id === 'arcRNum' && body.contains(active)) typed = active.value;
+        renderDuelInto(body, S.duel);
+        if (typed !== null) {
+            var again = $('arcRNum');
+            if (again) { again.value = typed; try { again.focus(); } catch (e) { } }
+        }
+    }
+
     function renderRoom() {
         var box = $('arcRoom'); if (!box) return;
         var d = S.duel;
         if (d && S.overlay) {
             var g = GAMES[d.game] || { label: 'Duel', icon: '⚔️' };
-            box.innerHTML = '<h2>Duel in progress</h2><p class="sub">' + esc(g.icon) + ' ' + esc(g.label) + ' · ' + num(d.stake) + ' fishcoin pot. Your table is open on top of the page.</p>'
+            var live = d.status === 'playing';
+            box.innerHTML = '<h2>' + (live ? 'Duel in progress' : d.status === 'done' ? 'Duel finished' : 'Duel closed') + '</h2>'
+                + '<p class="sub">' + esc(g.icon) + ' ' + esc(g.label) + ' · ' + num(d.stake) + ' fishcoin pot. '
+                + (live ? 'Your table is open on top of the page.' : 'The result is on the table.') + '</p>'
                 + '<button class="arc-btn primary" id="arcReopen">Back to the table</button>';
             var rb = $('arcReopen'); if (rb) rb.onclick = openOverlay;
             return;
@@ -1919,6 +1955,8 @@
     function cardsHtml(cards, hide) {
         if (hide) return '<span class="pcard back">?</span><span class="pcard back">?</span>';
         return (cards || []).map(function (c) {
+            /* a face down hole card arrives as '??' and must stay a back */
+            if (!c || String(c).length !== 2 || String(c).charAt(0) === '?') return '<span class="pcard back">?</span>';
             return '<span class="pcard' + (cardRed(c) ? ' red' : '') + '">' + cardText(c) + '</span>';
         }).join('');
     }
@@ -2003,7 +2041,7 @@
                     + [['red', 'Red'], ['black', 'Black'], ['even', 'Even'], ['odd', 'Odd'], ['low', '1-18'], ['high', '19-36']].map(function (p) {
                         return '<button class="arc-btn tiny" data-rbet="' + p[0] + '">' + p[1] + '</button>';
                     }).join('')
-                    + '<input class="arc-input" id="arcRNum" type="number" min="0" max="36" placeholder="0-36" style="width:80px;"><button class="arc-btn tiny" id="arcRNumGo">Bet</button>'
+                    + '<input class="arc-input" id="arcRNum" type="number" min="0" max="36" placeholder="0-36" style="width:96px;"><button class="arc-btn tiny" id="arcRNumGo">Bet</button>'
                     + '</div>')
                 + '<div class="wheel' + (d.wheel === undefined ? '' : ' spin') + '">' + (d.wheel === undefined ? '🎡' : d.wheel) + '</div>'
                 + '<div class="arc-note">A straight number pays 35:1, outside bets pay 1:1. Biggest payout takes the pot.</div>';
@@ -2268,7 +2306,7 @@
         var visible = S.overlay || (panel && panel.classList && panel.classList.contains('active'));
         if (!visible) return;
         var live = nowMs() >= num(d.signalAt);
-        if (live !== _reflexLive) { _reflexLive = live; renderRoom(); }
+        if (live !== _reflexLive) { _reflexLive = live; paintDuel(); }
     }
     function startTick() {
         if (S._tickStarted) return;
@@ -2310,7 +2348,7 @@
         activity: currentActivity, activityLabel: activityLabel,
         refresh: function () { refreshLeaders(); fillTargets(); renderLobby(); renderRoom(); },
         leaders: refreshLeaders, people: function () { return S.people; },
-        render: function () { renderRoom(); renderLobby(); paintWallet(); }
+        render: function () { paintDuel(); renderLobby(); paintWallet(); }
     };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
