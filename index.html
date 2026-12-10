@@ -3721,7 +3721,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.6.4';
+        const APP_VERSION = '5.6.5';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -9419,6 +9419,14 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            {"version": "5.6.5", "date": "2026-12-10", "author": "Perplexity", "title": "Fishes Arcade scrolls, and has fish in the water", "changes": [
+                "Scrolling:",
+                "The Fishes Arcade tab scrolls again, so the tables, casino floor, leaderboards and exchange are all reachable on a short screen.",
+                "The tab opens at the top every time instead of wherever you left it.",
+                "Background:",
+                "Small fish silhouettes now drift across the arcade now and then — about one every eleven to twenty seven seconds, never more than three at once.",
+                "They float behind the cards, stop when you leave the tab, and stay still for anyone who asks their system to reduce motion."
+            ]},
             {"version": "5.6.4", "date": "2026-12-10", "author": "Perplexity", "title": "The 50 coin stake ceiling is gone", "changes": [
                 "Stakes:",
                 "The hidden 50 fishcoin cap is removed from every duel and every solo casino round. The only limit is what is in your wallet.",
@@ -22798,8 +22806,11 @@ initAegisChat=async function(){
     function injectCss() {
         if ($('arcStyles')) return;
         var css = [
-            '#panel-arcade{padding:0 !important;}',
-            '.arc-wrap{--arc-card:#12131a;--arc-line:#262a3a;--arc-gold:#f5c451;--arc-sea:#35f0b0;--arc-pink:#ff2d95;display:flex;flex-direction:column;gap:16px;padding:22px 22px 70px;max-width:1180px;margin:0 auto;color:#e9eefb;}',
+            '#panel-arcade{padding:0 !important;overflow-x:hidden !important;overflow-y:auto !important;-webkit-overflow-scrolling:touch;}',
+            '#panel-arcade::-webkit-scrollbar{width:8px;}',
+            '#panel-arcade::-webkit-scrollbar-thumb{background:#2b3145;border-radius:99px;}',
+            '#arcFishCanvas{position:fixed;left:0;top:0;z-index:0;pointer-events:none;display:none;}',
+            '.arc-wrap{position:relative;z-index:1;--arc-card:#12131a;--arc-line:#262a3a;--arc-gold:#f5c451;--arc-sea:#35f0b0;--arc-pink:#ff2d95;display:flex;flex-direction:column;gap:16px;padding:22px 22px 70px;max-width:1180px;margin:0 auto;color:#e9eefb;}',
             '.arc-hero{position:relative;overflow:hidden;border:1px solid var(--arc-line);border-radius:20px;padding:22px 24px;background:radial-gradient(120% 170% at 0% 0%,rgba(53,240,176,.16),transparent 58%),radial-gradient(90% 140% at 100% 0%,rgba(245,196,81,.14),transparent 60%),var(--arc-card);}',
             '.arc-hero h1{margin:0;font-size:1.55rem;letter-spacing:.4px;display:flex;align-items:center;gap:10px;}',
             '.arc-hero p{margin:8px 0 0;color:#9aa3b8;font-size:.92rem;line-height:1.55;max-width:70ch;}',
@@ -23883,7 +23894,9 @@ initAegisChat=async function(){
         if (!p || !window.MutationObserver) return;
         watching = true;
         new MutationObserver(function () {
-            if (!p.classList.contains('active')) return;
+            if (!p.classList.contains('active')) { fishStop(); return; }
+            p.scrollTop = 0;
+            try { fishSetup(); fishStart(); } catch (e) { }
             try { renderRoom(); renderLobby(); fillTargets(); } catch (e) { }
         }).observe(p, { attributes: true, attributeFilter: ['class'] });
     }
@@ -23906,6 +23919,153 @@ initAegisChat=async function(){
         setInterval(function () { try { gameTick(); } catch (e) { } }, 300);
     }
 
+    /* =================================================================
+       7b. BACKGROUND  ·  lazy fish silhouettes
+       ================================================================= */
+    /* A few dark fish drift across the arcade now and then. They spawn on a
+       slow random timer, never more than three at once, and only while the
+       arcade panel is the active view. */
+    var FISH = { canvas: null, ctx: null, pool: [], raf: 0, nextAt: 0, last: 0 };
+    var FISH_MAX = 3;
+
+    function fishSetup() {
+        var panel = $('panel-arcade');
+        if (!panel) return;
+        var c = $('arcFishCanvas');
+        if (!c) {
+            c = document.createElement('canvas');
+            c.id = 'arcFishCanvas';
+            c.setAttribute('aria-hidden', 'true');
+            panel.insertBefore(c, panel.firstChild);
+        }
+        if (FISH.canvas !== c) {
+            FISH.canvas = c;
+            FISH.ctx = c.getContext('2d');
+            window.addEventListener('resize', fishResize);
+        }
+        fishResize();
+    }
+
+    function fishResize() {
+        var c = FISH.canvas, panel = $('panel-arcade');
+        if (!c || !panel || !FISH.ctx) return;
+        var r = panel.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        var dpr = Math.min(2, window.devicePixelRatio || 1);
+        c.style.left = r.left + 'px';
+        c.style.top = r.top + 'px';
+        c.style.width = r.width + 'px';
+        c.style.height = r.height + 'px';
+        c.width = Math.round(r.width * dpr);
+        c.height = Math.round(r.height * dpr);
+        FISH.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function fishSpawn() {
+        var c = FISH.canvas;
+        if (!c) return;
+        var w = parseFloat(c.style.width) || 800, h = parseFloat(c.style.height) || 600;
+        var dir = Math.random() < 0.5 ? 1 : -1;
+        var len = 16 + Math.random() * 22;
+        var speed = (10 + Math.random() * 14) * dir;
+        FISH.pool.push({
+            x: dir > 0 ? -len * 2.4 : w + len * 2.4,
+            y: h * (0.18 + Math.random() * 0.64),
+            vx: speed,
+            vy: (Math.random() - 0.5) * 5,
+            len: len,
+            phase: Math.random() * Math.PI * 2,
+            wob: 0.6 + Math.random() * 0.9,
+            alpha: 0.11 + Math.random() * 0.09
+        });
+    }
+
+    function fishShape(ctx, f, t) {
+        var L = f.len, H = L * 0.46;
+        var wag = Math.sin(t * 2.4 + f.phase) * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(-L, 0);
+        ctx.bezierCurveTo(-L * 0.35, -H, L * 0.45, -H * 0.92, L * 0.92, 0);
+        ctx.bezierCurveTo(L * 0.45, H * 0.92, -L * 0.35, H, -L, 0);
+        ctx.closePath();
+        ctx.fill();
+        /* tail */
+        ctx.save();
+        ctx.translate(-L * 0.92, 0);
+        ctx.rotate(wag);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-L * 0.62, -H * 0.72);
+        ctx.lineTo(-L * 0.5, 0);
+        ctx.lineTo(-L * 0.62, H * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        /* dorsal fin */
+        ctx.beginPath();
+        ctx.moveTo(-L * 0.15, -H * 0.72);
+        ctx.quadraticCurveTo(L * 0.05, -H * 1.5, L * 0.32, -H * 0.55);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    function fishFrame(t) {
+        if (!FISH.canvas || !FISH.ctx) return;
+        var panel = $('panel-arcade');
+        if (!panel || !panel.classList.contains('active')) { fishStop(); return; }
+        var ctx = FISH.ctx;
+        var w = parseFloat(FISH.canvas.style.width) || 800;
+        var h = parseFloat(FISH.canvas.style.height) || 600;
+        var dt = Math.min(0.05, FISH.last ? (t - FISH.last) / 1000 : 0.016);
+        FISH.last = t;
+        FISH.tick = (FISH.tick || 0) + 1;
+        /* the sidebar can collapse under us, so re-anchor now and then */
+        if (FISH.tick % 90 === 0) fishResize();
+        ctx.clearRect(0, 0, w, h);
+        if (!FISH.nextAt) FISH.nextAt = t + 4000 + Math.random() * 6000;
+        if (t >= FISH.nextAt) {
+            if (FISH.pool.length < FISH_MAX) fishSpawn();
+            FISH.nextAt = t + 11000 + Math.random() * 16000;
+        }
+        ctx.save();
+        ctx.fillStyle = 'rgba(196, 255, 240, 1)';
+        ctx.shadowColor = 'rgba(53, 240, 176, .45)';
+        ctx.shadowBlur = 18;
+        for (var i = FISH.pool.length - 1; i >= 0; i--) {
+            var f = FISH.pool[i];
+            f.x += f.vx * dt;
+            f.y += Math.sin(t / 1400 + f.phase) * f.wob * dt * 12 + f.vy * dt;
+            ctx.globalAlpha = f.alpha;
+            ctx.save();
+            ctx.translate(f.x, f.y);
+            ctx.scale(f.vx < 0 ? -1 : 1, 1);
+            fishShape(ctx, f, t / 1000);
+            ctx.restore();
+            if (f.x < -f.len * 4 || f.x > w + f.len * 4) FISH.pool.splice(i, 1);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+        FISH.raf = requestAnimationFrame(fishFrame);
+    }
+
+    function fishStart() {
+        try {
+            if (!FISH.canvas) fishSetup();
+            if (!FISH.canvas) return;
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            FISH.canvas.style.display = 'block';
+            fishResize();
+            if (FISH.raf) return;
+            FISH.last = 0;
+            FISH.raf = requestAnimationFrame(fishFrame);
+        } catch (e) { }
+    }
+
+    function fishStop() {
+        if (FISH.raf) { try { cancelAnimationFrame(FISH.raf); } catch (e) { } FISH.raf = 0; }
+        if (FISH.canvas) FISH.canvas.style.display = 'none';
+    }
+
     function boot() {
         startTick();
         injectCss();
@@ -23915,7 +24075,7 @@ initAegisChat=async function(){
             tries++;
             var ok = injectNav();
             if (ok || tries > 40) clearInterval(t);
-            if (ok) { panelHost(); watchPanel(); }
+            if (ok) { panelHost(); fishSetup(); watchPanel(); }
         }, 500);
         try {
             if (typeof firebase !== 'undefined' && firebase.auth) {
