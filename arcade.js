@@ -31,7 +31,7 @@
     var COINS_PER_TICK = 10;               /* fishcoins handed out each interval */
     var OPEN_TTL_MS = 10 * 60 * 1000;
     var LOCK_MS = 3 * 60 * 1000;
-    var MAX_STAKE = 50;
+    /* no stake ceiling — the wallet balance is the only limit */
     var EX_COINS = 100, EX_CREDITS = 10;
 
     var GAMES = {
@@ -218,12 +218,12 @@
         ['arcCreateBtn', 'arcQuickBtn', 'arcSoloBtn'].forEach(function (id) {
             var b = $(id); if (b) b.disabled = cdLeft > 0 || coins < 1 || S.busy || S.solBusy;
         });
-        var stake = $('arcStake');
-        if (stake) {
-            var max = Math.max(1, Math.min(MAX_STAKE, coins || 1));
-            stake.max = String(max);
-            if (num(stake.value) > max) stake.value = String(max);
-        }
+        var max = Math.max(1, coins || 1);
+        ['arcStake', 'arcCzStake'].forEach(function (id) {
+            var box = $(id); if (!box) return;
+            box.max = String(max);
+            if (num(box.value) > max) box.value = String(max);
+        });
         var cs = $('arcCasinoToggle');
         if (cs) {
             cs.classList.toggle('on', S.casinoMode);
@@ -390,7 +390,7 @@
         var u = me();
         if (!u) { toast('Sign in first.'); return false; }
         if (S.busy) return false;
-        stake = Math.max(1, Math.min(MAX_STAKE, Math.round(num(stake) || 1)));
+        stake = Math.max(1, Math.round(num(stake) || 1));
         var game = (gameKey && gameKey !== 'random' && GAMES[gameKey]) ? gameKey : pickGame(S.casinoMode);
         if (GAMES[game].casino && !S.casinoMode) {
             toast('Turn on Casino Mode to play ' + GAMES[game].label + '.');
@@ -1017,7 +1017,7 @@
        ================================================================= */
     async function playSolo(game, stake, bet) {
         var u = me(); if (!u) { toast('Sign in first.'); return; }
-        stake = Math.max(1, Math.min(MAX_STAKE, Math.round(num(stake) || 1)));
+        stake = Math.max(1, Math.round(num(stake) || 1));
         if (S.solBusy) return;
         S.solBusy = true; paintWallet();
         try {
@@ -1414,7 +1414,7 @@
             '          <h2>Send a challenge</h2>',
             '          <p class="sub">Pick a stake and a game, then send it to one person or leave it open for anyone.</p>',
             '          <div class="arc-row" style="margin-bottom:10px;">',
-            '            <input class="arc-input" id="arcStake" type="number" min="1" max="50" step="1" value="1" aria-label="stake">',
+            '            <input class="arc-input" id="arcStake" type="number" min="1" step="1" value="1" aria-label="stake">',
             '            <select class="arc-select" id="arcGame" aria-label="game">' + gameOptions() + '</select>',
             '          </div>',
             '          <div class="arc-row" id="arcCallWrap" style="display:none;margin-bottom:10px;">',
@@ -1451,7 +1451,7 @@
             '        <p class="sub" id="arcCzBlurb">Choose a game above to set your stake, your bet and who you are playing.</p>',
             '        <div id="arcCzConfig" style="display:none;">',
             '          <div class="arc-row" style="margin-bottom:10px;">',
-            '            <input class="arc-input" id="arcCzStake" type="number" min="1" max="50" value="1" aria-label="stake">',
+            '            <input class="arc-input" id="arcCzStake" type="number" min="1" step="1" value="1" aria-label="stake">',
             '            <select class="arc-select" id="arcCzOpp" aria-label="opponent"><option value="">Anyone can accept</option></select>',
             '          </div>',
             '          <div id="arcCzBetWrap" style="display:none;margin-bottom:10px;">',
