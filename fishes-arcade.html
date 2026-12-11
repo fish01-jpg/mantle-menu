@@ -2558,11 +2558,13 @@ async function launchSp1dercraft() {
     for (const b of buffers) { combined.set(b, off); off += b.length; }
     const text = new TextDecoder("utf-8").decode(combined);
     if (!looksLikeBundle(text)) throw new Error("The downloaded parts didn't look like the sp1dercraft bundle");
-    const frame = d.createElement("iframe");
-    frame.style.cssText = "width:100vw;height:100vh;border:none;display:block;position:absolute;top:0;left:0";
-    frame.setAttribute("allow", FRAME_ALLOW);
-    frame.srcdoc = injectBase(text, SPIDER_BASE);
-    d.body.appendChild(frame);
+    /* v5.6.6: run the bundle in the popup document itself instead of a nested frame.
+       Browsers refuse pointer lock (and often fullscreen) to a frame that was written
+       after load, which is why the mouse never locked inside sp1dercraft. At the top
+       level the game grabs the cursor exactly like it does on its own page. */
+    d.open();
+    d.write(injectBase(text, SPIDER_BASE));
+    d.close();
     injectGameBridge(d, "spidercraft");
     applySpoof(d, spoof);
     console.info("[Fishes Arcade] sp1dercraft bundle (" + fmtMB(got) + " MB) served from raw.githubusercontent.com");

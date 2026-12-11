@@ -2540,6 +2540,10 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
 </path></svg> Events
                     <span class="nav-badge" id="eventsNavBadge" style="display:none">1</span>
                 </button>
+                <button class="nav-item" id="eaNav" data-view="earlyaccess" onclick="showView('earlyaccess')">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 2h6v2h-1v5.2l4.7 8.1A2 2 0 0 1 16.9 20H7.1a2 2 0 0 1-1.7-2.7L10 9.2V4H9V2zm3 7.6L8.6 17h6.8L12 9.6z"></path></svg> Early Access
+                    <span class="ea-pill">NEW</span>
+                </button>
 <button class="nav-item" data-view="arcadereports" onclick="showView('arcadereports')">
     <svg viewBox="0 0 24 24" fill="currentColor">
         <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM7 7h10v2H7V7zm0 4h10v2H7v-2zm0 4h7v2H7v-2z"></path>
@@ -3721,7 +3725,7 @@ html[data-sp1der-device="phone"].sp1der-keyboard :is(#composerInput,#aegisInput,
         /* ============================================
            PROJECT SP1DER V4 — APPLICATION LOGIC
            ============================================ */
-        const APP_VERSION = '5.6.5';
+        const APP_VERSION = '5.6.6';
         function isNewerAppVersion(candidate, current = APP_VERSION) {
             const parse = value => {
                 const match = String(value || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
@@ -4683,7 +4687,8 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         const runApp = (app) => {
             // Featured card opens the Fishes Arcade (active users only)
-            if (app.featured) { if (window.FishArcade && window.FishArcade.open) { window.FishArcade.open(); return; } openFishesArcadeGate(); return; }
+            // The Resources arcade card opens the full Fishes Arcade hub (the sidebar tab stays as the casino)
+            if (app.featured) { openFishesArcadeGate(); return; }
             if (app.id === 'videocall') { openVideoCallApp(); return; }
             if (app.id === 'conner-polytrack') { window.location.assign(app.url); return; }
             if (app.id === 'codeeditor') { showView('editor'); return; }
@@ -9419,6 +9424,18 @@ Furball found a sunbeam and is not moving for anyone.`;
 
         /* ===== 11. UPDATE SYSTEM ===== */
         const CHANGELOG = [
+            {"version": "5.6.6", "date": "2026-12-11", "author": "Perplexity", "title": "Early Access is back, the full arcade returns to Resources, and sp1dercraft gets your mouse", "changes": [
+                "Early Access:",
+                "The Early Access tab is back in the sidebar, right under Events, with its NEW pill.",
+                "It opens the Early Access panel again instead of bouncing you home - the verification, the one-time codes and the page launcher all work.",
+                "Full arcade:",
+                "The Fishes Arcade card on the Resources page opens the full arcade hub again, games and all, instead of dropping you straight into the casino.",
+                "The Fishes Arcade tab in the sidebar is unchanged - that one still opens the casino, duels, leaderboards and the exchange.",
+                "sp1dercraft:",
+                "sp1dercraft now launches straight into the game window instead of being boxed inside a wrapper frame.",
+                "That wrapper is why the mouse never locked: browsers refuse pointer lock to a frame written after the page loaded, so the camera could not follow the mouse. The cursor now locks the way it should, and fullscreen works too.",
+                "The loading splash still shows the download size, and the update check and game bridge are unchanged."
+            ]},
             {"version": "5.6.5", "date": "2026-12-10", "author": "Perplexity", "title": "Fishes Arcade scrolls, and has fish in the water", "changes": [
                 "Scrolling:",
                 "The Fishes Arcade tab scrolls again, so the tables, casino floor, leaderboards and exchange are all reachable on a short screen.",
@@ -12364,7 +12381,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         }
 
         function showView(viewName) {
-    if (viewName === 'earlyaccess') { try { toast('Early Access was retired — everything it previewed has shipped.'); } catch (e) {} viewName = 'home'; }
     if (viewName === 'admin' && !canAccessAdminPanel()) { toast('Admin panel requires an admin role'); viewName = 'home'; }
     try { trackArcadeViews(viewName); } catch (e) {}
     if (viewName === 'clips') { try { loadClips(); } catch (e) {} }
@@ -18832,7 +18848,7 @@ initAegisChat=async function(){
     }
 
     function injectEarlyAccess() {
-        var nav = null; /* v5.6.0: the Early Access tab was retired */
+        var nav = $('navList');
         if (nav && !$('eaNav')) {
             var btn = document.createElement('button');
             btn.className = 'nav-item';
@@ -22956,7 +22972,6 @@ initAegisChat=async function(){
        ================================================================= */
     function injectNav() {
         if ($('arcNavBtn')) return true;
-        if ($('eaNav')) { try { $('eaNav').remove(); } catch (e) { } }
         var list = $('navList');
         if (!list) return false;
         var b = document.createElement('button');
